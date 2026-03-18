@@ -1,0 +1,31 @@
+module mlbb_backend
+
+go 1.25.3
+
+require (
+	github.com/gorilla/websocket v1.5.3
+	github.com/mailru/easyjson v0.9.1
+	github.com/rs/zerolog v1.34.0
+	google.golang.org/protobuf v1.36.11
+)
+
+require (
+	github.com/dustin/go-humanize v1.0.1 // indirect
+	github.com/google/uuid v1.6.0 // indirect
+	github.com/josharian/intern v1.0.0 // indirect
+	github.com/ncruces/go-strftime v1.0.0 // indirect
+	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
+	golang.org/x/exp v0.0.0-20260112195511-716be5621a96 // indirect
+	modernc.org/libc v1.67.6 // indirect
+	modernc.org/mathutil v1.7.1 // indirect
+	modernc.org/memory v1.11.0 // indirect
+)
+
+require (
+	github.com/joho/godotenv v1.5.1
+	github.com/mattn/go-colorable v0.1.14 // indirect
+	github.com/mattn/go-isatty v0.0.20 // indirect
+	github.com/rs/cors v1.11.1
+	golang.org/x/sys v0.40.0 // indirect
+	modernc.org/sqlite v1.44.1
+)

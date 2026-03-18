@@ -1,0 +1,283 @@
+package db
+
+import (
+	"database/sql"
+	"encoding/json"
+
+	"github.com/mailru/easyjson"
+	"github.com/rs/zerolog/log"
+
+	"mlbb_backend/core/interfaces/ezjson"
+	"mlbb_backend/core/interfaces/protobuf"
+)
+
+func (db *Db) GetAllLineups() (ezjson.LineupListDTO, error) {
+	var data ezjson.LineupListDTO
+	rows, err := db.db.Query(`SELECT id, team, lineup FROM lineups ORDER BY id`)
+
+	if err != nil {
+		return data, err
+	}
+
+	defer rows.Close()
+
+	for rows.Next() {
+		var row ezjson.CreateLineupDTO
+		var sLineup string
+		if err := rows.Scan(&row.Id, &row.Team, &sLineup); err != nil {
+			log.Error().Err(err).Msg("Failed to scan row")
+			return data, err
+		}
+		if err := easyjson.Unmarshal([]byte(sLineup), &row.Lineup); err != nil {
+			log.Error().Err(err).Msg("Failed to unmarshal lineup")
+			return data, err
+		}
+		data = append(data, row)
+	}
+
+	return data, nil
+}
+
+func (db *Db) GetAllTeamInfos() ([]string, error) {
+
+	var data []string
+
+	rows, err := db.db.Query(`SELECT alias FROM team_info`)
+	if err != nil {
+		return data, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var row string
+		if err := rows.Scan(&row); err != nil {
+			log.Error().Err(err).Msg("Failed to scan row")
+			return data, err
+		}
+		data = append(data, row)
+	}
+	return data, nil
+}
+
+func (db *Db) GetCurrentMatch() (*protobuf.SyncMessage_Lineups, error) {
+	data := &protobuf.SyncMessage_Lineups{Lineup: make([]*protobuf.SyncMessage_Lineup, 0)}
+
+	rows, err := db.db.Query(`SELECT mid, exp, jgl, gold, roam, alias FROM current_match ORDER BY id`)
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to get current match")
+		return data, err
+	}
+
+	defer rows.Close()
+	for rows.Next() {
+		var line protobuf.SyncMessage_Lineup
+		if err := rows.Scan(&line.Mid, &line.Exp, &line.Jgl, &line.Gold, &line.Roam, &line.Team); err != nil {
+			log.Error().Err(err).Msg("Failed to scan row")
+			return data, err
+		}
+
+		data.Lineup = append(data.Lineup, &line)
+	}
+	return data, nil
+}
+
+func (db *Db) GetPage() (int, error) {
+	var data int
+	row := db.db.QueryRow(`SELECT page FROM states LIMIT 1`)
+	err := row.Scan(&data)
+	if err != nil {
+		return 0, err
+	}
+	return data, nil
+}
+
+func (db *Db) GetBottomPanel() (int, error) {
+	var data int
+	row := db.db.QueryRow(`SELECT bottom_panel FROM states LIMIT 1`)
+	err := row.Scan(&data)
+	if err != nil {
+		return 0, err
+	}
+	return data, nil
+}
+
+func (db *Db) GetSidePanel() (int, error) {
+	var data int
+	row := db.db.QueryRow(`SELECT side_panel FROM states LIMIT 1`)
+	err := row.Scan(&data)
+	if err != nil {
+		return 0, err
+	}
+	return data, nil
+}
+
+func (db *Db) GetMatchupPanel() (int, error) {
+	var data int
+	row := db.db.QueryRow(`SELECT matchup FROM states LIMIT 1`)
+	err := row.Scan(&data)
+	if err != nil {
+		return 0, err
+	}
+	return data, nil
+}
+
+func (db *Db) QueryBanPickStat(id int) (ezjson.BanPickStatDTO, error) {
+	var data ezjson.BanPickStatDTO
+	if err := db.db.QueryRow(
+		`
+SELECT t1.id,
+       t1.name,
+       t3.total_games,
+       coalesce(t2.bans, 0)  as bans,
+       coalesce(t2.picks, 0) as picks,
+       coalesce(t2.wins, 0)  as wins
+FROM champion_archive as t1
+         LEFT JOIN banpickstats as t2
+                   ON t1.id = t2.id
+         CROSS JOIN (SELECT COUNT(*) AS total_games FROM match_history) as t3
+WHERE t1.id = ?
+`, id,
+	).Scan(&data.Id, &data.Name, &data.Total, &data.Bans, &data.Picks, &data.Wins); err != nil {
+		return data, err
+	}
+
+	return data, nil
+}
+
+func (db *Db) QuerySeriesDetails() (*protobuf.SyncMessage_SeriesDetails, error) {
+	var data = new(protobuf.SyncMessage_SeriesDetails)
+	var teamOneCoach sql.NullString
+	var teamTwoCoach sql.NullString
+	if err := db.db.QueryRow(
+		`
+SELECT
+    cs.total,
+    cs.match_num,
+    cs.team_1_wins,
+    cs.team_2_wins,
+    t1.coach     AS team_1_coach,
+    t2.coach     AS team_2_coach,
+    t1.full_name AS team_1_full,
+    t2.full_name AS team_2_full
+FROM current_series AS cs
+         LEFT JOIN team_info AS t1
+                   ON cs.team_1_name = t1.alias
+         LEFT JOIN team_info AS t2
+                   ON cs.team_2_name = t2.alias
+`,
+	).Scan(
+		&data.Total, &data.MatchNum, &data.TeamOneWins, &data.TeamTwoWins, &teamOneCoach, &teamTwoCoach,
+		&data.TeamOneFull, &data.TeamTwoFull,
+	); err != nil {
+		return nil, err
+	}
+
+	if teamOneCoach.Valid {
+		data.TeamOneCoach = teamOneCoach.String
+	}
+
+	if teamTwoCoach.Valid {
+		data.TeamTwoCoach = teamTwoCoach.String
+	}
+
+	return data, nil
+}
+
+func (db *Db) GetLastPick() (bool, bool, error) {
+	var state int
+	var swap int
+	row := db.db.QueryRow(`SELECT last_pick, last_pick_swap FROM states LIMIT 1`)
+	err := row.Scan(&state, &swap)
+	if err != nil {
+		return false, false, err
+	}
+	return state != 0, swap != 0, nil
+}
+
+func (db *Db) GetPosition() ([]string, error) {
+	rows, err := db.db.Query(
+		`
+		SELECT name
+		FROM positions
+		ORDER BY id
+	`,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var names []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		names = append(names, name)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	return names, nil
+}
+
+func (db *Db) GetOrderedLineups() ([2][]string, error) {
+	var data [2][]string
+
+	rows, err := db.db.Query(
+		`
+SELECT gold, roam, mid, jgl, exp from current_match ORDER BY id
+`,
+	)
+
+	if err != nil {
+		return data, err
+	}
+
+	defer rows.Close()
+
+	index := 0
+
+	for rows.Next() {
+		var gold, roam, mid, jgl, exp string
+		if err := rows.Scan(&gold, &roam, &mid, &jgl, &exp); err != nil {
+			return data, err
+		}
+		data[index] = []string{gold, roam, mid, jgl, exp}
+		index++
+	}
+
+	if err := rows.Err(); err != nil {
+		return data, err
+	}
+
+	return data, nil
+}
+
+func (db *Db) GetShowBanpick() (bool, error) {
+	var data int
+
+	row := db.db.QueryRow(`SELECT show_banpick FROM states LIMIT 1`)
+	err := row.Scan(&data)
+	if err != nil {
+		return false, err
+	}
+	return data == 1, nil
+}
+
+func (db *Db) GetBestOfSelection() ([]int32, error) {
+	var data string
+	var result []int32
+	row := db.db.QueryRow(`SELECT best_ofs FROM states LIMIT 1`)
+
+	if err := row.Scan(&data); err != nil {
+		return nil, err
+	}
+
+	if err := json.Unmarshal([]byte(data), &result); err != nil {
+		return nil, err
+	}
+
+	return result, nil
+}

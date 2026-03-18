@@ -1,0 +1,420 @@
+package db
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"strings"
+
+	"github.com/rs/zerolog/log"
+
+	"mlbb_backend/core"
+	"mlbb_backend/core/interfaces"
+)
+
+var (
+	ErrCreateTx   = errors.New("error creating transaction")
+	ErrCreateStmt = errors.New("error creating statement")
+)
+
+func (db *Db) WithTransaction(fn func(tx *sql.Tx) error) (err error) {
+	tx, err := db.db.Begin()
+	if err != nil {
+		return errors.Join(ErrCreateTx, err)
+	}
+
+	defer func() {
+		// Handling unexpected errors
+		if r := recover(); r != nil {
+			_ = tx.Rollback()
+			log.Info().Err(r.(error)).Msg("Unexpected errors, rollback the transaction")
+			// Re-panic any critical panic from the function
+			panic(r)
+		}
+
+		// Handling expected errors
+		if err != nil {
+			if rbErr := tx.Rollback(); rbErr != nil {
+				log.Fatal().Err(rbErr).Msg("Failed to rollback the transaction")
+			}
+			switch {
+			case errors.Is(err, ErrCreateTx), errors.Is(err, ErrCreateStmt):
+				log.Fatal().Err(err).Msg("database/sql package internal failure")
+			}
+			return
+		}
+
+		if cmErr := tx.Commit(); cmErr != nil {
+			log.Fatal().Err(cmErr).Msg("Failed to commit the transaction")
+		}
+	}()
+	return fn(tx)
+}
+
+func (db *Db) CreateSeries(seriesName string, teamAlias [2]string, matches int) error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			if _, err := tx.Exec(
+				`INSERT INTO current_series(id, total, team_1_name, team_2_name) VALUES (?,?,?,?)`,
+				seriesName, matches, teamAlias[0], teamAlias[1],
+			); err != nil {
+				log.Error().Err(err).Msg("Failed to insert series")
+				return err
+			}
+
+			log.Debug().
+				Str("seriesName", seriesName).
+				Strs("teamAlias", teamAlias[:]).
+				Int("matches", matches).
+				Msg("Create series")
+
+			return nil
+		},
+	)
+}
+
+func (db *Db) CreateMatch(
+	matchName string, teamOrder [2]string, currentMatch int, names [2]interfaces.NamesByRoles,
+) error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+
+			if _, err := tx.Exec(
+				`
+INSERT INTO match_history(match_id, match_order, series_id)
+SELECT ?, ?, id FROM current_series LIMIT 1
+		`, matchName, currentMatch,
+			); err != nil {
+				log.Error().Err(err).Msg("Failed to insert match")
+				return err
+			}
+
+			log.Debug().
+				Strs("teamOrder", teamOrder[:]).
+				Int("currentMatch", currentMatch).
+				Interface("names", names).
+				Msg("Create match")
+
+			stmt, err := tx.Prepare(`INSERT INTO current_match(alias, exp, jgl, mid, roam, gold) VALUES (?,?,?,?,?,?)`)
+
+			if err != nil {
+				return err
+			}
+
+			for i, name := range names {
+				if _, err := stmt.Exec(teamOrder[i], name.Exp, name.Jgl, name.Mid, name.Roam, name.Gold); err != nil {
+					log.Error().Err(err).Msg("Failed to insert name")
+					return err
+				}
+			}
+
+			return nil
+		},
+	)
+}
+
+func (db *Db) UpdateBattleId(id string) error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			if _, err := tx.Exec(
+				`
+UPDATE match_history SET battle_id = ?
+WHERE id = (
+    SELECT MAX(mh.id) FROM match_history as mh
+    WHERE mh.series_id = (
+        SELECT id FROM current_series LIMIT 1
+    )
+)
+		`, id,
+			); err != nil {
+				log.Error().Err(err).Msg("Failed to update battle id")
+				return err
+			}
+
+			log.Debug().
+				Str("id", id).
+				Msg("Update battle id")
+
+			return nil
+		},
+	)
+}
+
+func (db *Db) UpdateBanCount(ids []int) error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			stmt, err := tx.Prepare(
+				`
+INSERT INTO banpickstats(id, bans) VALUES (?, 1)
+		`,
+			)
+
+			if err != nil {
+				return err
+			}
+
+			for _, id := range ids {
+				if _, err := stmt.Exec(id); err != nil {
+					log.Error().Err(err).Interface("id", ids[:]).Msg("Failed to update ban count")
+					return err
+				}
+			}
+
+			return nil
+		},
+	)
+}
+
+func (db *Db) UpdatePickCount(ids []int, isWin bool) error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			stmt, err := tx.Prepare(
+				`
+INSERT INTO banpickstats(id, picks) VALUES (?, 1)
+		`,
+			)
+
+			stmt2, err := tx.Prepare(
+				`
+INSERT INTO banpickstats(id, wins) VALUES (?, 1)
+		`,
+			)
+
+			if err != nil {
+				return err
+			}
+
+			for _, id := range ids {
+				if _, err := stmt.Exec(id); err != nil {
+					log.Error().Err(err).Interface("id", ids[:]).Msg("Failed to update pick count")
+					return err
+				}
+				if isWin {
+					if _, err := stmt2.Exec(id); err != nil {
+						log.Error().Err(err).Interface("id", ids[:]).Msg("Failed to update win count")
+						return err
+					}
+				}
+			}
+
+			return nil
+		},
+	)
+}
+
+func (db *Db) UpdateMatchHistoryDuration(duration int) error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			if _, err := tx.Exec(
+				`
+UPDATE match_history SET duration = ?
+WHERE series_id = (SELECT id FROM current_series LIMIT 1)
+`, duration,
+			); err != nil {
+				log.Error().Err(err).Msg("Failed to update team info")
+				return err
+			}
+			return nil
+		},
+	)
+}
+
+func (db *Db) UpdateWinLoseCurrentSeries(winAlias string) error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			if _, err := tx.Exec(
+				`
+UPDATE current_series 
+SET
+		team_1_wins = CASE 
+			WHEN ? = team_1_name THEN team_1_wins + 1
+			ELSE team_1_wins
+		END,
+		team_2_wins = CASE
+			WHEN ? = team_2_name THEN team_2_wins + 1
+			ELSE team_2_wins
+		END
+		`, winAlias,
+			); err != nil {
+				log.Error().Err(err).Msg("Failed to update win/lose current series")
+				return err
+			}
+			return nil
+		},
+	)
+}
+
+func (db *Db) CreateLineup(id string, team string, lineup string) error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			if _, err := tx.Exec(
+				`
+INSERT INTO lineups(id, team, lineup) VALUES (?, ?, ?)
+`, id, team, lineup,
+			); err != nil {
+				log.Error().Err(err).Msg("Failed to insert lineup")
+				return err
+			}
+			return nil
+		},
+	)
+}
+
+func (db *Db) UpdatePageState(page int) error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			if _, err := tx.Exec(
+				`
+INSERT INTO states(id, page) VALUES (1, ?)
+ON CONFLICT (id) DO UPDATE SET page = excluded.page
+`, page,
+			); err != nil {
+				log.Error().Err(err).Msg("Failed to update page state")
+				return err
+			}
+			return nil
+		},
+	)
+}
+
+func (db *Db) UpdateBottomPanelState(id int) error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			if _, err := tx.Exec(
+				`
+INSERT INTO  states(id, bottom_panel) VALUES (1, ?)
+ON CONFLICT (id) DO UPDATE SET bottom_panel = excluded.bottom_panel
+`, id,
+			); err != nil {
+				log.Error().Err(err).Msg("Failed to update bottom_panel state")
+				return err
+			}
+			return nil
+		},
+	)
+}
+
+func (db *Db) UpdateSidePanelState(id int) error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			if _, err := tx.Exec(
+				`
+INSERT INTO  states(id, side_panel) VALUES (1, ?)
+ON CONFLICT (id) DO UPDATE SET side_panel = excluded.side_panel
+`, id,
+			); err != nil {
+				log.Error().Err(err).Msg("Failed to update side_panel state")
+				return err
+			}
+			return nil
+		},
+	)
+}
+
+func (db *Db) UpdateMatchupPanelState(id int) error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			if _, err := tx.Exec(
+				`
+INSERT INTO  states(id, matchup) VALUES (1, ?)
+ON CONFLICT (id) DO UPDATE SET matchup = excluded.matchup
+`, id,
+			); err != nil {
+				log.Error().Err(err).Msg("Failed to update matchup panel state")
+				return err
+			}
+
+			return nil
+		},
+	)
+}
+
+func (db *Db) UpdateLastPick(state bool, swap bool) error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			if _, err := tx.Exec(
+				`
+INSERT INTO  states(id, last_pick, last_pick_swap) VALUES (1, ?, ?)
+ON CONFLICT (id) DO UPDATE SET last_pick = excluded.last_pick, last_pick_swap = excluded.last_pick_swap
+`, core.BoolToInt(state), core.BoolToInt(swap),
+			); err != nil {
+				log.Error().Err(err).Msg("Failed to update last pick")
+				return err
+			}
+			return nil
+		},
+	)
+}
+
+func (db *Db) UpdatePosition(names []string) error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			if len(names) == 0 {
+				return nil
+			}
+
+			var (
+				values []string
+				args   []any
+			)
+
+			for i, name := range names {
+				values = append(values, "(?, ?)")
+				args = append(args, i, name)
+			}
+
+			query := `
+			INSERT INTO positions (id, name)
+			VALUES ` + strings.Join(values, ",") + `
+			ON CONFLICT(id) DO UPDATE SET name = excluded.name
+		`
+
+			if _, err := tx.Exec(query, args...); err != nil {
+				log.Error().Err(err).Msg("Failed to update positions")
+				return err
+			}
+			return nil
+		},
+	)
+}
+
+func (db *Db) UpdateShowBanPick(show bool) error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			if _, err := tx.Exec(
+				`
+INSERT INTO  states(id, show_banpick) VALUES (1, ?)
+ON CONFLICT (id) DO UPDATE SET show_banpick = excluded.show_banpick
+`, show,
+			); err != nil {
+				log.Error().Err(err).Msg("Failed to update show ban pick")
+				return err
+			}
+
+			return nil
+		},
+	)
+}
+
+func (db *Db) UpdateBestOf(data []int32) error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+
+			sData, err := json.Marshal(data)
+			if err != nil {
+				return err
+			}
+
+			if _, err := tx.Exec(
+				`
+INSERT INTO  states(id, best_ofs) VALUES (1, ?)
+ON CONFLICT (id) DO UPDATE SET best_ofs = excluded.best_ofs
+`, sData,
+			); err != nil {
+				return err
+			}
+
+			return nil
+		},
+	)
+}

@@ -1,0 +1,635 @@
+package pipeline
+
+import (
+	"slices"
+	"time"
+
+	"github.com/mailru/easyjson"
+	"github.com/rs/zerolog/log"
+
+	"mlbb_backend/core"
+	"mlbb_backend/core/config"
+	"mlbb_backend/core/interfaces/ezjson"
+	"mlbb_backend/core/interfaces/protobuf"
+)
+
+func (p *pipeline) processData() {
+	defer func() {
+		if r := recover(); r != nil {
+			p.changeState(protobuf.SyncMessage_PipelineStatus_FAILED)
+			p.pipelineCancel()
+		}
+	}()
+
+	for {
+		select {
+		case <-p.pipelineCtx.Done():
+			return
+		case resp, ok := <-p.dataCh:
+			if !ok {
+				return
+			}
+			var streamResponse ezjson.StreamResponse
+			if err := easyjson.Unmarshal(resp, &streamResponse); err != nil {
+				log.Fatal().Err(err).Str("body", string(resp)).Msg("error unmarshalling stream response")
+				return
+			}
+			if !filterBrokenResponse(streamResponse) {
+				p.tracker.addError()
+				continue
+			}
+			if p.filterPaused(streamResponse.Data) {
+				continue
+			}
+			if isStateChange := p.history.changePhase(streamResponse.Data.State); isStateChange {
+				if msgByte, err := protobuf.ComposeStateChangeMessage(streamResponse.Data.State); err != nil {
+					log.Fatal().Err(err).Msg("error composing state change message")
+				} else {
+					p.ws.DirectGroup("stream", msgByte)
+				}
+			}
+			switch streamResponse.Data.State {
+			case "ban":
+				camps := extractTeamStruct(streamResponse.Data)
+				p.doStartBan(camps)
+				p.doWhenBan(camps)
+				p.history.clock = streamResponse.Data.StateTime
+			case "pick":
+				camps := extractTeamStruct(streamResponse.Data)
+				p.doStartPick(camps)
+				p.doWhenPick(camps)
+				p.history.clock = streamResponse.Data.StateTime
+			case "adjust":
+				p.handleAdjust(streamResponse.Data)
+				p.history.clock = streamResponse.Data.StateTime
+			case "loading":
+			case "play":
+				p.handlePlay(streamResponse.Data)
+				p.history.clock = streamResponse.Data.Gametime
+			case "end":
+				p.handleEndStream()
+			}
+		}
+	}
+}
+
+/*
+filterBrokenResponse filter internal gameState error, i.e, wrong battleid, wrong argument ...
+that response with successful status.
+*/
+func filterBrokenResponse(data ezjson.StreamResponse) bool {
+	status := data.Code == 0 && data.Message == "success"
+	if !status {
+		log.Error().Str("scope", "filterBrokenResponse").Msg(data.Message)
+	}
+	return status
+}
+
+func (p *pipeline) filterPaused(data ezjson.StreamData) bool {
+	isPaused := data.BanpickPaused || data.Paused
+
+	if p.history.changePauseStatus(isPaused) {
+		msgByte, err := protobuf.ComposePauseGameMessage(isPaused)
+		if err != nil {
+			log.Fatal().Err(err).Msg("error composing pause message")
+		}
+		p.ws.Broadcast(msgByte)
+	}
+
+	return isPaused
+}
+
+type CampArray = [2]ezjson.Camp
+
+func extractTeamStruct(item ezjson.StreamData) CampArray {
+	var camps CampArray
+
+	if blueIndex := slices.IndexFunc(
+		item.Camplist, func(i ezjson.Camp) bool {
+			return i.CampId == 1
+		},
+	); blueIndex < 0 {
+		log.Fatal().Msg("blue camp not found")
+	} else {
+		camps[0] = item.Camplist[blueIndex]
+	}
+
+	if redIndex := slices.IndexFunc(
+		item.Camplist, func(i ezjson.Camp) bool {
+			return i.CampId == 2
+		},
+	); redIndex < 0 {
+		log.Fatal().Msg("red camp not found")
+	} else {
+		camps[1] = item.Camplist[redIndex]
+	}
+
+	return camps
+}
+
+func (p *pipeline) doStartBan(camps CampArray) {
+	players := slices.Concat(camps[0].Players, camps[1].Players)
+
+	banIdx := slices.IndexFunc(
+		players, func(x ezjson.Player) bool {
+			return x.Banning
+		},
+	)
+
+	if banIdx == -1 {
+		return
+	}
+
+	isStartBan := p.history.detectStartBan(players[banIdx].Name)
+
+	if isStartBan {
+		msgByte, err := protobuf.ComposeStartBanMessage(p.history.banData.turn)
+		if err != nil {
+			log.Fatal().Err(err).Msg("compose ban failed")
+		}
+		p.ws.DirectGroup("stream", msgByte)
+	}
+}
+
+func (p *pipeline) doWhenBan(camps CampArray) {
+	isChanged, campChanged := p.history.banData.setBanList(camps[0].BanList, camps[1].BanList)
+	if isChanged > 0 {
+		msgBytes, err := protobuf.ComposeOnBanMessage(isChanged, campChanged)
+		if err != nil {
+			log.Fatal().Err(err).Msg("compose ban failed")
+		}
+		p.ws.DirectGroup("stream", msgBytes)
+	}
+}
+
+func glowMapDecider(side int, currentLength int) int {
+	if side == 1 {
+		if currentLength < 1 {
+			return 1
+		} else if currentLength < 3 {
+			return 3
+		} else {
+			return 6
+		}
+	}
+
+	if side == 2 {
+		if currentLength < 2 {
+			return 2
+		} else if currentLength == 2 {
+			return 4
+		} else if currentLength == 3 {
+			return 5
+		} else if currentLength == 4 {
+			return 7
+		}
+	}
+
+	return 0
+}
+
+func (p *pipeline) doStartPick(camps CampArray) {
+	predicate := func(item ezjson.Player) bool {
+		return item.Picking
+	}
+
+	bluePicks := core.Filter(camps[0].Players, predicate)
+	redPicks := core.Filter(camps[1].Players, predicate)
+
+	reducer := func(acc int, cur ezjson.Player) int {
+		if cur.PickChamp != 0 {
+			acc++
+		}
+		return acc
+	}
+
+	var side int
+	var pickLength int
+	if len(bluePicks) == 0 && len(redPicks) == 0 {
+		return
+	} else if len(bluePicks) > 0 {
+		side = 1
+		pickLength = core.Reduce(camps[0].Players, reducer, 0)
+	} else if len(redPicks) > 0 {
+		side = 2
+		pickLength = core.Reduce(camps[1].Players, reducer, 0)
+	}
+	turn := glowMapDecider(side, pickLength)
+	isPickStart := p.history.pickData.setTurn(turn)
+	if isPickStart {
+		msgByte, err := protobuf.ComposeStartPickMessage(p.history.pickData.turn)
+		if err != nil {
+			log.Fatal().Err(err).Msg("compose pick failed")
+		}
+		p.ws.DirectGroup("stream", msgByte)
+	}
+}
+
+func (p *pipeline) doWhenPick(camps CampArray) {
+	reducer := func(acc []int64, cur ezjson.Player) []int64 {
+		if cur.PickChamp != 0 {
+			acc = append(acc, cur.PickChamp)
+			return acc
+		}
+		return acc
+	}
+
+	incomingBluePicks := core.Reduce(camps[0].Players, reducer, []int64{})
+	incomingRedPicks := core.Reduce(camps[1].Players, reducer, []int64{})
+
+	isChanged, side, changes := p.history.pickData.setTempPicks(incomingBluePicks, incomingRedPicks)
+	if isChanged {
+		msgByte, err := protobuf.ComposeOnPickMessage(side, changes)
+		if err != nil {
+			log.Fatal().Err(err).Msg("compose pick failed")
+		}
+		p.ws.DirectGroup("stream", msgByte)
+	}
+}
+
+func (p *pipeline) handleAdjust(data ezjson.StreamData) {
+	if ok := p.history.checkAdjustTimestamp(); !ok {
+		return
+	}
+
+	reducer := func(acc map[string]int64, cur ezjson.Player) map[string]int64 {
+		acc[cur.Name] = cur.PickChamp
+		return acc
+	}
+
+	camps := extractTeamStruct(data)
+	players := append(camps[0].Players, camps[1].Players...)
+	playersPicks := core.Reduce(players, reducer, map[string]int64{})
+
+	// TODO: redo this feature
+	//p.monitorSwap(camps)
+
+	for key, val := range playersPicks {
+		if p.history.changePicksByName(key, val) {
+			msgByte, err := protobuf.ComposePickByNameChange(key, val)
+			if err != nil {
+				log.Fatal().Err(err).Msg("compose pick failed")
+			}
+			p.ws.DirectGroup("stream", msgByte)
+		}
+	}
+}
+
+func (p *pipeline) monitorSwap(camps CampArray) {
+	for i, campData := range camps {
+		if isSwap, swaps := p.history.updateSwaps(campData, i); isSwap {
+			for _, swap := range swaps {
+				msgByte, err := protobuf.ComposePickSwapMessage(i, swap[0], swap[1])
+				if err != nil {
+					log.Fatal().Err(err).Msg("compose pick failed")
+				}
+				p.ws.DirectGroup("stream", msgByte)
+			}
+		}
+	}
+}
+
+func (p *pipeline) handlePlay(data ezjson.StreamData) {
+	camps := extractTeamStruct(data)
+	p.monitorRune(camps)
+	p.monitorCampData(camps)
+	p.monitorTortoise(data)
+	p.monitorLord(data)
+	p.monitorKillSignal(data)
+}
+
+func (p *pipeline) monitorRune(camps CampArray) {
+	for _, campData := range camps {
+		for _, player := range campData.Players {
+			runes := map[string]int{
+				"main":    player.RuneId,
+				"first":   player.RuneMap.First,
+				"second":  player.RuneMap.Second,
+				"third":   player.RuneMap.Third,
+				"skillid": player.SkillId,
+			}
+			if p.history.changeRunes(player.Name, runes) {
+				msgByte, err := protobuf.ComposeRuneChange(player.Name, runes)
+				if err != nil {
+					log.Fatal().Err(err).Msg("compose rune failed")
+				}
+				p.ws.DirectGroup("stream", msgByte)
+			}
+		}
+	}
+}
+
+func (p *pipeline) monitorCampData(camps CampArray) {
+	for i := range 2 {
+		changes := p.history.teamData[i].updateTeamValue(camps[i])
+		for _, val := range changes {
+			switch val {
+			case "money":
+				msgByte, err := protobuf.ComposeTeamDataChange(i+1, "money", camps[i].Money)
+				if err != nil {
+					log.Fatal().Err(err).Msg("compose team data failed")
+				}
+				p.ws.DirectGroup("stream", msgByte)
+			case "tower":
+				msgByte, err := protobuf.ComposeTeamDataChange(i+1, "tower", camps[i].Tower)
+				if err != nil {
+					log.Fatal().Err(err).Msg("compose team data failed")
+				}
+				p.ws.DirectGroup("stream", msgByte)
+			case "lord":
+				msgByte, err := protobuf.ComposeTeamDataChange(i+1, "lord", camps[i].Lord)
+				if err != nil {
+					log.Fatal().Err(err).Msg("compose team data failed")
+				}
+				p.ws.DirectGroup("stream", msgByte)
+			case "tortoise":
+				msgByte, err := protobuf.ComposeTeamDataChange(i+1, "tortoise", camps[i].Tortoise)
+				if err != nil {
+					log.Fatal().Err(err).Msg("compose team data failed")
+				}
+				p.ws.DirectGroup("stream", msgByte)
+			case "score":
+				msgByte, err := protobuf.ComposeTeamDataChange(i+1, "score", camps[i].Score)
+				if err != nil {
+					log.Fatal().Err(err).Msg("compose team data failed")
+				}
+				p.ws.DirectGroup("stream", msgByte)
+			}
+		}
+		p.monitorPlayer(camps[i].Players)
+	}
+}
+
+func (p *pipeline) monitorPlayer(data []ezjson.Player) {
+	for _, player := range data {
+		if state, ok := p.history.players[player.Name]; ok {
+			playerChanges := state.updataValues(player)
+
+			for _, change := range playerChanges {
+				var msgByte []byte
+				var err error
+				if slices.Contains(incrementalNumericFields, change.updateType) {
+					msgByte, err = protobuf.ComposePlayerUpdateInt(
+						player.Name,
+						change.intValue,
+						change.updateType,
+					)
+				} else {
+					switch change.updateType {
+					case protobuf.GameUpdateMessage_PlayerUpdate_GOLD:
+						msgByte, err = protobuf.ComposePlayerUpdateGold(player.Name, state.goldMap.toProto())
+					case protobuf.GameUpdateMessage_PlayerUpdate_ITEMS:
+						msgByte, err = protobuf.ComposePlayerUpdateItems(player.Name, convertItemToProto(state.items))
+					}
+				}
+				if err != nil {
+					log.Fatal().Err(err).Msg("compose update failed")
+				}
+				p.ws.DirectGroup("stream", msgByte)
+			}
+		} else {
+			p.history.players[player.Name] = &playerData{
+				goldMap:  convertGoldmap(player.GoldMap, player.Gold),
+				dmgDealt: player.DmgDealt,
+				dmgTaken: player.DmgTaken,
+				items:    player.Items,
+				kill:     player.Kill,
+				death:    player.Dead,
+				assist:   player.Assist,
+			}
+		}
+	}
+}
+
+func (p *pipeline) autoTurnoffSidePanel(side string) {
+	time.Sleep(3000 * time.Millisecond)
+	if side == "side" {
+		msgByte, err := protobuf.ComposeSidePanelMessage(protobuf.ControlMessage_ChangeSidePanel_HIDE)
+		if err != nil {
+			log.Fatal().Err(err).Msg("compose hide side panel failed")
+		}
+		p.ws.Broadcast(msgByte)
+	} else {
+		msgByte, err := protobuf.ComposeBottomPanelMessage(protobuf.ControlMessage_ChangeBottomPanel_HIDE)
+		if err != nil {
+			log.Fatal().Err(err).Msg("compose lord failed")
+		}
+		p.ws.Broadcast(msgByte)
+	}
+}
+
+func (p *pipeline) monitorTortoise(data ezjson.StreamData) {
+	if isChange := p.history.updateTortoiseTimer(data.TortoiseLeftTime); isChange {
+		bossPanelPosition := config.GetConfig().BossSpawnPanelPosition
+		if bossPanelPosition == "side" {
+			msgByte, err := protobuf.ComposeSidePanelMessage(protobuf.ControlMessage_ChangeSidePanel_TORTOISE_SPAWN)
+			if err != nil {
+				log.Fatal().Err(err).Msg("compose tortoise failed")
+			}
+			p.ws.Broadcast(msgByte)
+		} else {
+			msgByte, err := protobuf.ComposeBottomPanelMessage(protobuf.ControlMessage_ChangeBottomPanel_TORTOISE_SPAWN)
+			if err != nil {
+				log.Fatal().Err(err).Msg("compose tortoise failed")
+			}
+			p.ws.Broadcast(msgByte)
+		}
+		go p.autoTurnoffSidePanel(bossPanelPosition)
+	}
+}
+
+func (p *pipeline) monitorLord(data ezjson.StreamData) {
+	if isChange := p.history.updateLordTimer(data.LordLeftTime); isChange {
+		bossPanelPosition := config.GetConfig().BossSpawnPanelPosition
+		if bossPanelPosition == "side" {
+			msgByte, err := protobuf.ComposeSidePanelMessage(protobuf.ControlMessage_ChangeSidePanel_LORD_SPAWN)
+			if err != nil {
+				log.Fatal().Err(err).Msg("compose lord failed")
+			}
+			p.ws.Broadcast(msgByte)
+		} else {
+			msgByte, err := protobuf.ComposeBottomPanelMessage(protobuf.ControlMessage_ChangeBottomPanel_LORD_SPAWN)
+			if err != nil {
+				log.Fatal().Err(err).Msg("compose lord failed")
+			}
+			p.ws.Broadcast(msgByte)
+		}
+		go p.autoTurnoffSidePanel(bossPanelPosition)
+	}
+}
+
+func (p *pipeline) monitorKillSignal(data ezjson.StreamData) {
+	if ok, bossType, killerName, isSteal, side := p.history.updateKillEvent(data); ok {
+		switch bossType {
+		case "tortoise":
+			p.dispatchKillTortoise(killerName, isSteal, side)
+		case "lord":
+			p.dispatchKillLord(killerName, isSteal, side)
+		}
+	}
+}
+
+func (p *pipeline) dispatchKillTortoise(name string, steal bool, side int) {
+	bossPanelPosition := config.GetConfig().BossKillPanelPosition
+	if bossPanelPosition == "side" {
+		msgOne, err := protobuf.ComposeSidePanelMessage(protobuf.ControlMessage_ChangeSidePanel_TORTOISE_KILL)
+		if err != nil {
+			log.Fatal().Err(err).Msg("compose tortoise failed")
+		}
+		p.ws.Broadcast(msgOne)
+	} else {
+		msgByte, err := protobuf.ComposeBottomPanelMessage(protobuf.ControlMessage_ChangeBottomPanel_TORTOISE_KILL)
+		if err != nil {
+			log.Fatal().Err(err).Msg("compose tortoise failed")
+		}
+		p.ws.Broadcast(msgByte)
+	}
+	msgByte, err := protobuf.ComposeKillBossMessage(name, steal, side)
+	if err != nil {
+		log.Fatal().Err(err).Msg("compose tortoise failed")
+	}
+	p.ws.DirectGroup("stream", msgByte)
+
+	go p.autoTurnoffSidePanel(bossPanelPosition)
+}
+
+func (p *pipeline) dispatchKillLord(name string, steal bool, side int) {
+	bossPanelPosition := config.GetConfig().BossKillPanelPosition
+	if bossPanelPosition == "side" {
+		msgByte, err := protobuf.ComposeSidePanelMessage(protobuf.ControlMessage_ChangeSidePanel_LORD_KILL)
+		if err != nil {
+			log.Fatal().Err(err).Msg("compose lord failed")
+		}
+		p.ws.Broadcast(msgByte)
+	} else {
+		msgByte, err := protobuf.ComposeBottomPanelMessage(protobuf.ControlMessage_ChangeBottomPanel_LORD_KILL)
+		if err != nil {
+			log.Fatal().Err(err).Msg("compose lord failed")
+		}
+		p.ws.Broadcast(msgByte)
+	}
+	msgByte, err := protobuf.ComposeKillBossMessage(name, steal, side)
+	if err != nil {
+		log.Fatal().Err(err).Msg("compose lord failed")
+	}
+	p.ws.DirectGroup("stream", msgByte)
+
+	go p.autoTurnoffSidePanel(bossPanelPosition)
+}
+
+func (p *pipeline) handleEndStream() {
+	p.cleanUp()
+	resp, err := fetchEndData(p.battleid)
+
+	if err != nil {
+		log.Fatal().Err(err).Msg("error fetching end data")
+	}
+
+	var streamResponse ezjson.PostResponse
+	if err := easyjson.Unmarshal(resp, &streamResponse); err != nil {
+		log.Fatal().Err(err).Str("body", string(resp)).Msg("error unmarshalling stream response")
+		return
+	}
+
+	p.processPostGame(streamResponse.Data)
+}
+
+func (p *pipeline) processPostGame(data ezjson.PostData) {
+	p.history.postGame.win = data.Win
+	p.history.postGame.gameTime = data.GameTime
+
+	for i, campData := range data.Camps {
+		p.history.teamData[i].BlueBuff = campData.BlueBuff
+		p.history.teamData[i].RedBuff = campData.RedBuff
+		p.history.teamData[i].IsWin = campData.Campid == data.Win
+
+		msgs := [3][]byte{}
+		var err error
+		msgs[0], err = protobuf.ComposeTeamDataChange(i+1, "blueBuff", campData.BlueBuff)
+		msgs[1], err = protobuf.ComposeTeamDataChange(i+1, "redBuff", campData.RedBuff)
+		msgs[2], err = protobuf.ComposeTeamDataChange(i+1, "isWin", core.BoolToInt(campData.Campid == data.Win))
+		if err != nil {
+			log.Fatal().Err(err).Msg("compose team data failed")
+		}
+
+		for _, msg := range msgs {
+			p.ws.DirectGroup("stream", msg)
+		}
+	}
+
+	for _, player := range data.Players {
+		if player.Mvp && player.CampId == data.Win {
+			p.history.postGame.mvp = player.Name
+		}
+		p.updateBestOf(player)
+	}
+
+	p.history.clock = data.GameTime
+
+	if msgByte, err := protobuf.ComposeGameTimeMessage(data.GameTime); err != nil {
+		log.Fatal().Err(err).Msg("compose game time failed")
+	} else {
+		p.ws.DirectGroup("stream", msgByte)
+	}
+
+	if msgByte, err := protobuf.ComposeUpdateBestOfMessage(p.extractBestOf()); err != nil {
+		log.Fatal().Err(err).Msg("compose update best of failed")
+	} else {
+		p.ws.Broadcast(msgByte)
+	}
+}
+
+func (p *pipeline) updateBestOf(data ezjson.PostPlayer) {
+	if data.DmgDealt > p.history.bestOf[protobuf.GameUpdateMessage_Bestof_DEALT].value {
+		p.history.bestOf[protobuf.GameUpdateMessage_Bestof_DEALT] = bestOfValue{
+			name:  data.Name,
+			value: data.DmgDealt,
+		}
+	}
+	if data.DmgTaken > p.history.bestOf[protobuf.GameUpdateMessage_Bestof_TAKEN].value {
+		p.history.bestOf[protobuf.GameUpdateMessage_Bestof_TAKEN] = bestOfValue{
+			name:  data.Name,
+			value: data.DmgTaken,
+		}
+	}
+	if data.DmgPerMin > p.history.bestOf[protobuf.GameUpdateMessage_Bestof_DEALT_MIN].value {
+		p.history.bestOf[protobuf.GameUpdateMessage_Bestof_DEALT_MIN] = bestOfValue{
+			name:  data.Name,
+			value: data.DmgPerMin,
+		}
+	}
+	if data.DamageEffect > p.history.bestOf[protobuf.GameUpdateMessage_Bestof_CONVERSION].value {
+		p.history.bestOf[protobuf.GameUpdateMessage_Bestof_CONVERSION] = bestOfValue{
+			name:  data.Name,
+			value: data.DamageEffect,
+		}
+	}
+	if data.Kill > p.history.bestOf[protobuf.GameUpdateMessage_Bestof_KILL].value {
+		p.history.bestOf[protobuf.GameUpdateMessage_Bestof_KILL] = bestOfValue{
+			name:  data.Name,
+			value: data.Kill,
+		}
+	}
+	if data.MoneyPerMin > p.history.bestOf[protobuf.GameUpdateMessage_Bestof_MONEY].value {
+		p.history.bestOf[protobuf.GameUpdateMessage_Bestof_MONEY] = bestOfValue{
+			name:  data.Name,
+			value: data.MoneyPerMin,
+		}
+	}
+	if (data.CrowdControl / 1000) > p.history.bestOf[protobuf.GameUpdateMessage_Bestof_CC].value {
+		p.history.bestOf[protobuf.GameUpdateMessage_Bestof_CC] = bestOfValue{
+			name:  data.Name,
+			value: data.CrowdControl / 1000,
+		}
+	}
+}
+
+func (p *pipeline) extractBestOf() []*protobuf.GameUpdateMessage_Bestof {
+	bestOfs := make([]*protobuf.GameUpdateMessage_Bestof, 0)
+
+	for key, val := range p.history.bestOf {
+		bestOfs = append(bestOfs, protobuf.ComposeBestOf(key, val.name, val.value))
+	}
+
+	return bestOfs
+}
