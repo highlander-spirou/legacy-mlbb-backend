@@ -18,6 +18,7 @@ func loadSyncRouter(deps *deps) http.Handler {
 	mux.HandleFunc("GET /banpick", router.syncBanPickLayout)
 	mux.HandleFunc("GET /ingame", router.syncIngame)
 	mux.HandleFunc("GET /mvp", router.getMvpData)
+	mux.HandleFunc("GET /data", router.getData)
 
 	return mux
 }
@@ -56,4 +57,13 @@ func (router *syncRouter) getMvpData(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJson(w, http.StatusBadRequest, "mvp not found")
+}
+
+func (router *syncRouter) getData(w http.ResponseWriter, r *http.Request) {
+	if data, err := router.deps.pipeline.GetHistory(); err != nil {
+		writeJson(w, http.StatusBadRequest, err.Error())
+		return
+	} else {
+		w.Write(data)
+	}
 }

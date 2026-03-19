@@ -19,6 +19,7 @@ type Pipeline interface {
 	GetBanpickSync() (ezjson.BanpickSyncDTO, error)
 	GetIngameSync() (ezjson.IngameSyncDTO, error)
 	GetBestOfData() ([]*protobuf.GameUpdateMessage_Bestof, error)
+	GetHistory() ([]byte, error)
 }
 
 type Websocket interface {

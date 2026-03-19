@@ -53,19 +53,19 @@ func (p *pipeline) processData() {
 				camps := extractTeamStruct(streamResponse.Data)
 				p.doStartBan(camps)
 				p.doWhenBan(camps)
-				p.history.clock = streamResponse.Data.StateTime
+				p.history.Clock = streamResponse.Data.StateTime
 			case "pick":
 				camps := extractTeamStruct(streamResponse.Data)
 				p.doStartPick(camps)
 				p.doWhenPick(camps)
-				p.history.clock = streamResponse.Data.StateTime
+				p.history.Clock = streamResponse.Data.StateTime
 			case "adjust":
 				p.handleAdjust(streamResponse.Data)
-				p.history.clock = streamResponse.Data.StateTime
+				p.history.Clock = streamResponse.Data.StateTime
 			case "loading":
 			case "play":
 				p.handlePlay(streamResponse.Data)
-				p.history.clock = streamResponse.Data.Gametime
+				p.history.Clock = streamResponse.Data.Gametime
 			case "end":
 				p.handleEndStream()
 			}
@@ -143,7 +143,7 @@ func (p *pipeline) doStartBan(camps CampArray) {
 	isStartBan := p.history.detectStartBan(players[banIdx].Name)
 
 	if isStartBan {
-		msgByte, err := protobuf.ComposeStartBanMessage(p.history.banData.turn)
+		msgByte, err := protobuf.ComposeStartBanMessage(p.history.BanData.Turn)
 		if err != nil {
 			log.Fatal().Err(err).Msg("compose ban failed")
 		}
@@ -152,7 +152,7 @@ func (p *pipeline) doStartBan(camps CampArray) {
 }
 
 func (p *pipeline) doWhenBan(camps CampArray) {
-	isChanged, campChanged := p.history.banData.setBanList(camps[0].BanList, camps[1].BanList)
+	isChanged, campChanged := p.history.BanData.setBanList(camps[0].BanList, camps[1].BanList)
 	if isChanged > 0 {
 		msgBytes, err := protobuf.ComposeOnBanMessage(isChanged, campChanged)
 		if err != nil {
@@ -215,9 +215,9 @@ func (p *pipeline) doStartPick(camps CampArray) {
 		pickLength = core.Reduce(camps[1].Players, reducer, 0)
 	}
 	turn := glowMapDecider(side, pickLength)
-	isPickStart := p.history.pickData.setTurn(turn)
+	isPickStart := p.history.PickData.setTurn(turn)
 	if isPickStart {
-		msgByte, err := protobuf.ComposeStartPickMessage(p.history.pickData.turn)
+		msgByte, err := protobuf.ComposeStartPickMessage(p.history.PickData.Turn)
 		if err != nil {
 			log.Fatal().Err(err).Msg("compose pick failed")
 		}
@@ -237,7 +237,7 @@ func (p *pipeline) doWhenPick(camps CampArray) {
 	incomingBluePicks := core.Reduce(camps[0].Players, reducer, []int64{})
 	incomingRedPicks := core.Reduce(camps[1].Players, reducer, []int64{})
 
-	isChanged, side, changes := p.history.pickData.setTempPicks(incomingBluePicks, incomingRedPicks)
+	isChanged, side, changes := p.history.PickData.setTempPicks(incomingBluePicks, incomingRedPicks)
 	if isChanged {
 		msgByte, err := protobuf.ComposeOnPickMessage(side, changes)
 		if err != nil {
@@ -321,7 +321,7 @@ func (p *pipeline) monitorRune(camps CampArray) {
 
 func (p *pipeline) monitorCampData(camps CampArray) {
 	for i := range 2 {
-		changes := p.history.teamData[i].updateTeamValue(camps[i])
+		changes := p.history.TeamData[i].updateTeamValue(camps[i])
 		for _, val := range changes {
 			switch val {
 			case "money":
@@ -362,7 +362,7 @@ func (p *pipeline) monitorCampData(camps CampArray) {
 
 func (p *pipeline) monitorPlayer(data []ezjson.Player) {
 	for _, player := range data {
-		if state, ok := p.history.players[player.Name]; ok {
+		if state, ok := p.history.Players[player.Name]; ok {
 			playerChanges := state.updataValues(player)
 
 			for _, change := range playerChanges {
@@ -377,9 +377,9 @@ func (p *pipeline) monitorPlayer(data []ezjson.Player) {
 				} else {
 					switch change.updateType {
 					case protobuf.GameUpdateMessage_PlayerUpdate_GOLD:
-						msgByte, err = protobuf.ComposePlayerUpdateGold(player.Name, state.goldMap.toProto())
+						msgByte, err = protobuf.ComposePlayerUpdateGold(player.Name, state.GoldMap.toProto())
 					case protobuf.GameUpdateMessage_PlayerUpdate_ITEMS:
-						msgByte, err = protobuf.ComposePlayerUpdateItems(player.Name, convertItemToProto(state.items))
+						msgByte, err = protobuf.ComposePlayerUpdateItems(player.Name, convertItemToProto(state.Items))
 					}
 				}
 				if err != nil {
@@ -388,14 +388,14 @@ func (p *pipeline) monitorPlayer(data []ezjson.Player) {
 				p.ws.DirectGroup("stream", msgByte)
 			}
 		} else {
-			p.history.players[player.Name] = &playerData{
-				goldMap:  convertGoldmap(player.GoldMap, player.Gold),
-				dmgDealt: player.DmgDealt,
-				dmgTaken: player.DmgTaken,
-				items:    player.Items,
-				kill:     player.Kill,
-				death:    player.Dead,
-				assist:   player.Assist,
+			p.history.Players[player.Name] = &playerData{
+				GoldMap:  convertGoldmap(player.GoldMap, player.Gold),
+				DmgDealt: player.DmgDealt,
+				DmgTaken: player.DmgTaken,
+				Items:    player.Items,
+				Kill:     player.Kill,
+				Death:    player.Dead,
+				Assist:   player.Assist,
 			}
 		}
 	}
@@ -535,19 +535,18 @@ func (p *pipeline) handleEndStream() {
 }
 
 func (p *pipeline) processPostGame(data ezjson.PostData) {
-	p.history.postGame.win = data.Win
-	p.history.postGame.gameTime = data.GameTime
+	p.history.PostGame.Win = data.Win
 
 	for i, campData := range data.Camps {
-		p.history.teamData[i].BlueBuff = campData.BlueBuff
-		p.history.teamData[i].RedBuff = campData.RedBuff
-		p.history.teamData[i].IsWin = campData.Campid == data.Win
+		p.history.TeamData[i].BlueBuff = campData.BlueBuff
+		p.history.TeamData[i].RedBuff = campData.RedBuff
+		p.history.TeamData[i].IsWin = campData.Campid == data.Win
 
+		// TODO: depricated
 		msgs := [3][]byte{}
 		var err error
 		msgs[0], err = protobuf.ComposeTeamDataChange(i+1, "blueBuff", campData.BlueBuff)
 		msgs[1], err = protobuf.ComposeTeamDataChange(i+1, "redBuff", campData.RedBuff)
-		msgs[2], err = protobuf.ComposeTeamDataChange(i+1, "isWin", core.BoolToInt(campData.Campid == data.Win))
 		if err != nil {
 			log.Fatal().Err(err).Msg("compose team data failed")
 		}
@@ -559,12 +558,12 @@ func (p *pipeline) processPostGame(data ezjson.PostData) {
 
 	for _, player := range data.Players {
 		if player.Mvp && player.CampId == data.Win {
-			p.history.postGame.mvp = player.Name
+			p.history.PostGame.Mvp = player.Name
 		}
 		p.updateBestOf(player)
 	}
 
-	p.history.clock = data.GameTime
+	p.history.Clock = data.GameTime
 
 	if msgByte, err := protobuf.ComposeGameTimeMessage(data.GameTime); err != nil {
 		log.Fatal().Err(err).Msg("compose game time failed")

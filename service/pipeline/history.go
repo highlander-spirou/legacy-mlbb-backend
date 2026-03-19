@@ -15,42 +15,43 @@ const (
 	waitTime = time.Millisecond * 3000
 )
 
-type history struct {
-	phase              string
-	picksByName        map[string]int64
-	runes              map[string]map[string]int
+type BestOfEnum = protobuf.GameUpdateMessage_Bestof_Enum
+
+type History struct {
+	Phase              string                    `json:"phase"`
+	PicksByName        map[string]int64          `json:"picks_by_name"`
+	Runes              map[string]map[string]int `json:"runes"`
+	TeamData           [2]*camp                  `json:"team_data"`
+	Players            map[string]*playerData    `json:"players"`
+	BanData            *banData                  `json:"ban_data"`
+	PickData           *pickData                 `json:"pick_data"`
+	PostGame           *postGame                 `json:"post_game"`
+	Clock              int                       `json:"clock"`
+	IsPause            bool                      `json:"is_pause"`
+	bestOf             map[BestOfEnum]bestOfValue
 	isRuneSet          map[string]struct{}
-	teamData           [2]*camp
-	players            map[string]*playerData
-	isClockStart       bool
-	banData            *banData
-	pickData           *pickData
 	tortoiseTimer      int
 	lordTimer          int
 	eventLength        int
-	postGame           *postGame
 	swapStartTimeStamp time.Time
 	namesOrderedByRow  [2][]string
-	clock              int
-	bestOf             map[protobuf.GameUpdateMessage_Bestof_Enum]bestOfValue
 }
 
 type banData struct {
-	turn           int
-	bans           [2][]int64
+	Turn           int        `json:"turn"`
+	Bans           [2][]int64 `json:"bans"`
 	currentBanName string
 	pickTurnRef    int
 }
 
 type pickData struct {
-	turn      int
-	tempPicks [2][]int64
+	Turn      int        `json:"turn"`
+	TempPicks [2][]int64 `json:"tempPicks"`
 }
 
 type postGame struct {
-	win      int
-	gameTime int
-	mvp      string
+	Win int    `json:"win"`
+	Mvp string `json:"mvp"`
 }
 
 type bestOfValue struct {
@@ -58,25 +59,25 @@ type bestOfValue struct {
 	value int
 }
 
-func newHistory() (*history, error) {
+func newHistory() (*History, error) {
 	namesOrderedByRow, err := db.GetDb().GetOrderedLineups()
 	if err != nil {
 		return nil, err
 	}
 
-	return &history{
-		picksByName: make(map[string]int64),
-		runes:       make(map[string]map[string]int),
+	return &History{
+		PicksByName: make(map[string]int64),
+		Runes:       make(map[string]map[string]int),
 		isRuneSet:   map[string]struct{}{},
-		teamData: [2]*camp{
+		TeamData: [2]*camp{
 			new(camp),
 			new(camp),
 		},
-		players:           make(map[string]*playerData),
-		isClockStart:      true,
-		banData:           new(banData),
-		pickData:          new(pickData),
-		postGame:          new(postGame),
+		Players:           make(map[string]*playerData),
+		IsPause:           true,
+		BanData:           new(banData),
+		PickData:          new(pickData),
+		PostGame:          new(postGame),
 		namesOrderedByRow: namesOrderedByRow,
 		bestOf:            newBestof(),
 	}, nil
@@ -94,49 +95,49 @@ func newBestof() map[protobuf.GameUpdateMessage_Bestof_Enum]bestOfValue {
 	}
 }
 
-func (h *history) changePauseStatus(isPause bool) bool {
-	if h.isClockStart != isPause {
-		h.isClockStart = isPause
+func (h *History) changePauseStatus(isPause bool) bool {
+	if h.IsPause != isPause {
+		h.IsPause = isPause
 		return true
 	}
 	return false
 }
 
-func (h *history) changePhase(phase string) bool {
-	if h.phase != phase {
-		h.phase = phase
+func (h *History) changePhase(phase string) bool {
+	if h.Phase != phase {
+		h.Phase = phase
 		return true
 	}
 	return false
 }
 
-func (h *history) changeRunes(name string, runes map[string]int) bool {
+func (h *History) changeRunes(name string, runes map[string]int) bool {
 	if _, found := h.isRuneSet[name]; !found {
-		h.runes[name] = runes
+		h.Runes[name] = runes
 		h.isRuneSet[name] = struct{}{}
 		return true
 	}
 	return false
 }
 
-func (h *history) changePicksByName(name string, pick int64) bool {
-	if lastPick, found := h.picksByName[name]; found && lastPick == pick {
+func (h *History) changePicksByName(name string, pick int64) bool {
+	if lastPick, found := h.PicksByName[name]; found && lastPick == pick {
 		return false
 	} else {
-		h.picksByName[name] = pick
+		h.PicksByName[name] = pick
 		return true
 	}
 }
 
 type camp struct {
-	Score    int
-	Tower    int
-	Lord     int
-	Tortoise int
-	Money    int
-	BlueBuff int
-	RedBuff  int
-	IsWin    bool
+	Score    int  `json:"score"`
+	Tower    int  `json:"tower"`
+	Lord     int  `json:"lord"`
+	Tortoise int  `json:"tortoise"`
+	Money    int  `json:"money"`
+	BlueBuff int  `json:"blueBuff"`
+	RedBuff  int  `json:"redBuff"`
+	IsWin    bool `json:"isWin"`
 }
 
 func (c *camp) updateTeamValue(old ezjson.Camp) []string {
@@ -166,13 +167,13 @@ func (c *camp) updateTeamValue(old ezjson.Camp) []string {
 }
 
 type goldMap struct {
-	minion     int
-	creeps     int
-	objectives int
-	kills      int
-	passive    int
-	other      int
-	total      int
+	Minion     int `json:"minion"`
+	Creeps     int `json:"creeps"`
+	Objectives int `json:"objectives"`
+	Kills      int `json:"kills"`
+	Passive    int `json:"passive"`
+	Other      int `json:"other"`
+	Total      int `json:"total"`
 }
 
 // convertGoldmap converts goldMap from game server
@@ -180,37 +181,37 @@ func convertGoldmap(data ezjson.GoldMap, totalGold int) goldMap {
 	passiveGold := totalGold - (data.Minion + data.Creeps + data.Objectives + data.Turrets + data.Equipment + data.Kills + data.Emblem)
 
 	return goldMap{
-		total:      totalGold,
-		minion:     data.Minion,
-		creeps:     data.Creeps,
-		kills:      data.Kills,
-		objectives: data.Objectives + data.Turrets,
-		other:      data.Emblem + data.Equipment,
-		passive:    passiveGold,
+		Total:      totalGold,
+		Minion:     data.Minion,
+		Creeps:     data.Creeps,
+		Kills:      data.Kills,
+		Objectives: data.Objectives + data.Turrets,
+		Other:      data.Emblem + data.Equipment,
+		Passive:    passiveGold,
 	}
 }
 
 func (g *goldMap) toProto() *protobuf.GameUpdateMessage_GoldMap {
 	return &protobuf.GameUpdateMessage_GoldMap{
-		Minion:     int64(g.minion),
-		Creeps:     int64(g.creeps),
-		Objectives: int64(g.objectives),
-		Kills:      int64(g.kills),
-		Passive:    int64(g.passive),
-		Other:      int64(g.other),
-		Total:      int64(g.total),
+		Minion:     int64(g.Minion),
+		Creeps:     int64(g.Creeps),
+		Objectives: int64(g.Objectives),
+		Kills:      int64(g.Kills),
+		Passive:    int64(g.Passive),
+		Other:      int64(g.Other),
+		Total:      int64(g.Total),
 	}
 }
 
 type playerData struct {
-	goldMap  goldMap
-	dmgDealt int
-	dmgTaken int
-	items    []int64
-	kill     int
-	death    int
-	assist   int
-	level    int
+	GoldMap  goldMap `json:"goldMap"`
+	DmgDealt int     `json:"dmgDealt"`
+	DmgTaken int     `json:"dmgTaken"`
+	Items    []int64 `json:"items"`
+	Kill     int     `json:"kill"`
+	Death    int     `json:"death"`
+	Assist   int     `json:"assist"`
+	Level    int     `json:"level"`
 }
 
 type playerDataChange struct {
@@ -278,26 +279,26 @@ func (p *playerData) updateIncrementalFields(incoming ezjson.Player) []playerDat
 		}
 	}
 
-	update(&p.kill, incoming.Kill, protobuf.GameUpdateMessage_PlayerUpdate_KILL)
-	update(&p.death, incoming.Dead, protobuf.GameUpdateMessage_PlayerUpdate_DEATH)
-	update(&p.assist, incoming.Assist, protobuf.GameUpdateMessage_PlayerUpdate_ASSIST)
-	update(&p.dmgDealt, incoming.DmgDealt, protobuf.GameUpdateMessage_PlayerUpdate_DEALT)
-	update(&p.dmgTaken, incoming.DmgTaken, protobuf.GameUpdateMessage_PlayerUpdate_TAKEN)
-	update(&p.level, incoming.Level, protobuf.GameUpdateMessage_PlayerUpdate_LEVEL)
+	update(&p.Kill, incoming.Kill, protobuf.GameUpdateMessage_PlayerUpdate_KILL)
+	update(&p.Death, incoming.Dead, protobuf.GameUpdateMessage_PlayerUpdate_DEATH)
+	update(&p.Assist, incoming.Assist, protobuf.GameUpdateMessage_PlayerUpdate_ASSIST)
+	update(&p.DmgDealt, incoming.DmgDealt, protobuf.GameUpdateMessage_PlayerUpdate_DEALT)
+	update(&p.DmgTaken, incoming.DmgTaken, protobuf.GameUpdateMessage_PlayerUpdate_TAKEN)
+	update(&p.Level, incoming.Level, protobuf.GameUpdateMessage_PlayerUpdate_LEVEL)
 
 	return changes
 }
 
 func (p *playerData) updateGold(incoming ezjson.Player) bool {
-	if incoming.Gold > p.goldMap.total {
-		p.goldMap = convertGoldmap(incoming.GoldMap, incoming.Gold)
+	if incoming.Gold > p.GoldMap.Total {
+		p.GoldMap = convertGoldmap(incoming.GoldMap, incoming.Gold)
 		return true
 	}
 	return false
 }
 
 func (p *playerData) updateItems(incoming ezjson.Player) ([]int64, bool) {
-	diff := core.Diff(p.items, incoming.Items)
+	diff := core.Diff(p.Items, incoming.Items)
 
 	if len(diff) == 0 {
 		return nil, false
@@ -312,7 +313,7 @@ func (p *playerData) updateItems(incoming ezjson.Player) ([]int64, bool) {
 		}
 	}
 
-	p.items = incoming.Items
+	p.Items = incoming.Items
 	return importantNewItems, true
 }
 
@@ -322,19 +323,20 @@ func convertItemToProto(data []int64) *protobuf.GameUpdateMessage_Items {
 	}
 }
 
-func (h *history) detectStartBan(banning string) bool {
-	if banning != h.banData.currentBanName || h.banData.pickTurnRef != h.pickData.turn {
-		h.banData.turn++
-		h.banData.currentBanName = banning
-		h.banData.pickTurnRef = h.pickData.turn
+// TODO: sync the ban turn based on the number of bans each team has
+func (h *History) detectStartBan(banning string) bool {
+	if banning != h.BanData.currentBanName || h.BanData.pickTurnRef != h.PickData.Turn {
+		h.BanData.Turn++
+		h.BanData.currentBanName = banning
+		h.BanData.pickTurnRef = h.PickData.Turn
 		return true
 	}
 	return false
 }
 
 func (p *pickData) setTurn(incoming int) bool {
-	if incoming != p.turn {
-		p.turn = incoming
+	if incoming != p.Turn {
+		p.Turn = incoming
 		return true
 	}
 	return false
@@ -344,16 +346,16 @@ func (b *banData) setBanList(blue, red []int64) (int, []int64) {
 	isChanged := 0
 	var campChanged []int64
 
-	if !slices.Equal(b.bans[0], blue) {
+	if !slices.Equal(b.Bans[0], blue) {
 		isChanged = 1
-		b.bans[0] = blue
-		campChanged = b.bans[0]
+		b.Bans[0] = blue
+		campChanged = b.Bans[0]
 	}
 
-	if !slices.Equal(b.bans[1], red) {
+	if !slices.Equal(b.Bans[1], red) {
 		isChanged = 2
-		b.bans[1] = red
-		campChanged = b.bans[1]
+		b.Bans[1] = red
+		campChanged = b.Bans[1]
 	}
 
 	return isChanged, campChanged
@@ -364,18 +366,18 @@ func (p *pickData) setTempPicks(blue, red []int64) (bool, int, []int64) {
 	var isChange = false
 	var changes []int64
 
-	blueDiffs := core.Diff(p.tempPicks[0], blue)
-	redDiffs := core.Diff(p.tempPicks[1], red)
+	blueDiffs := core.Diff(p.TempPicks[0], blue)
+	redDiffs := core.Diff(p.TempPicks[1], red)
 
 	if len(blueDiffs) != 0 {
-		p.tempPicks[0] = slices.Concat(p.tempPicks[0], blueDiffs)
+		p.TempPicks[0] = slices.Concat(p.TempPicks[0], blueDiffs)
 		isChange = true
 		campChanged = 1
 		changes = blueDiffs
 	}
 
 	if len(redDiffs) != 0 {
-		p.tempPicks[1] = slices.Concat(p.tempPicks[1], redDiffs)
+		p.TempPicks[1] = slices.Concat(p.TempPicks[1], redDiffs)
 		isChange = true
 		campChanged = 2
 		changes = redDiffs
@@ -384,7 +386,7 @@ func (p *pickData) setTempPicks(blue, red []int64) (bool, int, []int64) {
 	return isChange, campChanged, changes
 }
 
-func (h *history) updateTortoiseTimer(incoming int) bool {
+func (h *History) updateTortoiseTimer(incoming int) bool {
 	if incoming < h.tortoiseTimer {
 		h.tortoiseTimer = incoming
 		return h.tortoiseTimer == 0
@@ -397,7 +399,7 @@ func (h *history) updateTortoiseTimer(incoming int) bool {
 	return false
 }
 
-func (h *history) updateLordTimer(incoming int) bool {
+func (h *History) updateLordTimer(incoming int) bool {
 	if incoming < h.lordTimer {
 		h.lordTimer = incoming
 		return h.lordTimer == 0
@@ -411,7 +413,7 @@ func (h *history) updateLordTimer(incoming int) bool {
 }
 
 // updateKillEvent returns event indicator (ok), boss type (lord or tortoise), killer name, is steal, side
-func (h *history) updateKillEvent(data ezjson.StreamData) (bool, string, string, bool, int) {
+func (h *History) updateKillEvent(data ezjson.StreamData) (bool, string, string, bool, int) {
 	if len(data.Events) <= 0 || len(data.Events) == h.eventLength {
 		return false, "", "", false, 0
 	}
@@ -424,9 +426,9 @@ func (h *history) updateKillEvent(data ezjson.StreamData) (bool, string, string,
 	return false, "", "", false, 0
 }
 
-func (h *history) checkAdjustTimestamp() bool {
+func (h *History) checkAdjustTimestamp() bool {
 	if h.swapStartTimeStamp.IsZero() {
-		h.swapStartTimeStamp = time.Now()
+		h.swapStartTimeStamp = time.Now().Add(waitTime)
 		return false
 	} else {
 		if time.Since(h.swapStartTimeStamp) >= waitTime {
@@ -437,12 +439,12 @@ func (h *history) checkAdjustTimestamp() bool {
 	return false
 }
 
-func (h *history) updateSwaps(data ezjson.Camp, side int) (bool, [][2]int) {
+func (h *History) updateSwaps(data ezjson.Camp, side int) (bool, [][2]int) {
 	incoming := picksOrderByNames(data.Players, h.namesOrderedByRow[side])
 
-	swaps := changedPositions(h.pickData.tempPicks[side], incoming)
+	swaps := changedPositions(h.PickData.TempPicks[side], incoming)
 	if len(swaps) > 0 {
-		h.pickData.tempPicks[side] = incoming
+		h.PickData.TempPicks[side] = incoming
 		return true, swaps
 	}
 
@@ -478,23 +480,4 @@ func picksOrderByNames(items []ezjson.Player, names []string) []int64 {
 	}
 
 	return result
-}
-
-type History struct {
-	Phase              string                    `json:"phase"`
-	PicksByName        map[string]int64          `json:"picksByName"`
-	Runes              map[string]map[string]int `json:"runes"`
-	IsRuneSet          map[string]struct{}       `json:"isRuneSet"`
-	TeamData           [2]*camp                  `json:"teamData"`
-	Players            map[string]*playerData    `json:"players"`
-	IsClockStart       bool                      `json:"isClockStart"`
-	BanData            *banData                  `json:"banData"`
-	PickData           *pickData                 `json:"pickData"`
-	TortoiseTimer      int                       `json:"tortoiseTimer"`
-	LordTimer          int                       `json:"lordTimer"`
-	EventLength        int                       `json:"eventLength"`
-	PostGame           *postGame                 `json:"postGame"`
-	SwapStartTimeStamp time.Time                 `json:"swapStartTimeStamp"`
-	NamesOrderedByRow  [2][]string               `json:"namesOrderedByRow"`
-	Clock              int                       `json:"clock"`
 }

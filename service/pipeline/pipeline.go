@@ -114,7 +114,7 @@ type pipeline struct {
 	state atomic.Int32
 
 	tracker         *errorRateTracker
-	history         *history
+	history         *History
 	intervalControl *intervalControl
 
 	pipelineCtx    context.Context

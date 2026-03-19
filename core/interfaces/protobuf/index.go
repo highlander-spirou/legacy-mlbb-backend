@@ -33,5 +33,4 @@ var TeamDataChangeEnumMap = map[string]GameUpdateMessage_TeamDataChange_DataFiel
 	"score":    GameUpdateMessage_TeamDataChange_SCORE,
 	"blueBuff": GameUpdateMessage_TeamDataChange_BLUE_BUFF,
 	"redBuff":  GameUpdateMessage_TeamDataChange_RED_BUFF,
-	"isWin":    GameUpdateMessage_TeamDataChange_IS_WIN,
 }

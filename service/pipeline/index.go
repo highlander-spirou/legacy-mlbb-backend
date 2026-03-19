@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"encoding/json"
 	"errors"
 
 	"mlbb_backend/core"
@@ -86,7 +87,7 @@ func (m *Manager) GetPauseStatus() bool {
 		return true
 	}
 
-	return m.pipeline.history.isClockStart
+	return m.pipeline.history.IsPause
 }
 
 func (m *Manager) GetMvpName() (string, bool) {
@@ -94,7 +95,7 @@ func (m *Manager) GetMvpName() (string, bool) {
 		return "", false
 	}
 
-	return m.pipeline.history.postGame.mvp, m.pipeline.history.postGame.mvp != ""
+	return m.pipeline.history.PostGame.Mvp, m.pipeline.history.PostGame.Mvp != ""
 }
 
 func (m *Manager) GetBanpickSync() (ezjson.BanpickSyncDTO, error) {
@@ -102,12 +103,12 @@ func (m *Manager) GetBanpickSync() (ezjson.BanpickSyncDTO, error) {
 		return ezjson.BanpickSyncDTO{}, errors.New("pipeline is not created")
 	}
 	return ezjson.BanpickSyncDTO{
-		Time:      m.pipeline.history.clock,
-		Phase:     m.pipeline.history.phase,
-		BanTurn:   m.pipeline.history.banData.turn,
-		Bans:      m.pipeline.history.banData.bans,
-		PickTurn:  m.pipeline.history.pickData.turn,
-		TempPicks: m.pipeline.history.pickData.tempPicks,
+		Time:      m.pipeline.history.Clock,
+		Phase:     m.pipeline.history.Phase,
+		BanTurn:   m.pipeline.history.BanData.Turn,
+		Bans:      m.pipeline.history.BanData.Bans,
+		PickTurn:  m.pipeline.history.PickData.Turn,
+		TempPicks: m.pipeline.history.PickData.TempPicks,
 	}, nil
 }
 
@@ -116,24 +117,24 @@ func (m *Manager) GetIngameSync() (ezjson.IngameSyncDTO, error) {
 		return ezjson.IngameSyncDTO{}, errors.New("pipeline is not created")
 	}
 	return ezjson.IngameSyncDTO{
-		Time:        m.pipeline.history.clock,
-		Phase:       m.pipeline.history.phase,
-		Runes:       m.pipeline.history.runes,
-		PicksByName: m.pipeline.history.picksByName,
+		Time:        m.pipeline.history.Clock,
+		Phase:       m.pipeline.history.Phase,
+		Runes:       m.pipeline.history.Runes,
+		PicksByName: m.pipeline.history.PicksByName,
 		TeamData: [2]ezjson.TeamData{
 			{
-				Score:    m.pipeline.history.teamData[0].Score,
-				Tower:    m.pipeline.history.teamData[0].Tower,
-				Lord:     m.pipeline.history.teamData[0].Lord,
-				Tortoise: m.pipeline.history.teamData[0].Tortoise,
-				Money:    m.pipeline.history.teamData[0].Money,
+				Score:    m.pipeline.history.TeamData[0].Score,
+				Tower:    m.pipeline.history.TeamData[0].Tower,
+				Lord:     m.pipeline.history.TeamData[0].Lord,
+				Tortoise: m.pipeline.history.TeamData[0].Tortoise,
+				Money:    m.pipeline.history.TeamData[0].Money,
 			},
 			{
-				Score:    m.pipeline.history.teamData[1].Score,
-				Tower:    m.pipeline.history.teamData[1].Tower,
-				Lord:     m.pipeline.history.teamData[1].Lord,
-				Tortoise: m.pipeline.history.teamData[1].Tortoise,
-				Money:    m.pipeline.history.teamData[1].Money,
+				Score:    m.pipeline.history.TeamData[1].Score,
+				Tower:    m.pipeline.history.TeamData[1].Tower,
+				Lord:     m.pipeline.history.TeamData[1].Lord,
+				Tortoise: m.pipeline.history.TeamData[1].Tortoise,
+				Money:    m.pipeline.history.TeamData[1].Money,
 			},
 		},
 	}, nil
@@ -145,4 +146,17 @@ func (m *Manager) GetBestOfData() ([]*protobuf.GameUpdateMessage_Bestof, error) 
 	}
 
 	return m.pipeline.extractBestOf(), nil
+}
+
+func (m *Manager) GetHistory() ([]byte, error) {
+	if m.pipeline == nil {
+		return nil, errors.New("pipeline is not created")
+	}
+
+	data, err := json.Marshal(m.pipeline.history)
+	if err != nil {
+		return nil, err
+	}
+
+	return data, nil
 }
