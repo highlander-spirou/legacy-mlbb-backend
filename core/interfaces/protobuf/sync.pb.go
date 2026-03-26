@@ -31,6 +31,7 @@ const (
 	SyncMessage_SERIES_DETAILS  SyncMessage_Enum = 4
 	SyncMessage_POSITIONS       SyncMessage_Enum = 5
 	SyncMessage_GAME_TIME       SyncMessage_Enum = 6
+	SyncMessage_WIN_SERIES      SyncMessage_Enum = 7
 )
 
 // Enum value maps for SyncMessage_Enum.
@@ -43,6 +44,7 @@ var (
 		4: "SERIES_DETAILS",
 		5: "POSITIONS",
 		6: "GAME_TIME",
+		7: "WIN_SERIES",
 	}
 	SyncMessage_Enum_value = map[string]int32{
 		"NETWORK_STATUS":  0,
@@ -52,6 +54,7 @@ var (
 		"SERIES_DETAILS":  4,
 		"POSITIONS":       5,
 		"GAME_TIME":       6,
+		"WIN_SERIES":      7,
 	}
 )
 
@@ -152,6 +155,7 @@ type SyncMessage struct {
 	//	*SyncMessage_SeriesDetails_
 	//	*SyncMessage_Positions_
 	//	*SyncMessage_GameTime_
+	//	*SyncMessage_WinSeries_
 	Payload       isSyncMessage_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -264,6 +268,15 @@ func (x *SyncMessage) GetGameTime() *SyncMessage_GameTime {
 	return nil
 }
 
+func (x *SyncMessage) GetWinSeries() *SyncMessage_WinSeries {
+	if x != nil {
+		if x, ok := x.Payload.(*SyncMessage_WinSeries_); ok {
+			return x.WinSeries
+		}
+	}
+	return nil
+}
+
 type isSyncMessage_Payload interface {
 	isSyncMessage_Payload()
 }
@@ -296,6 +309,10 @@ type SyncMessage_GameTime_ struct {
 	GameTime *SyncMessage_GameTime `protobuf:"bytes,8,opt,name=game_time,json=gameTime,proto3,oneof"`
 }
 
+type SyncMessage_WinSeries_ struct {
+	WinSeries *SyncMessage_WinSeries `protobuf:"bytes,9,opt,name=win_series,json=winSeries,proto3,oneof"`
+}
+
 func (*SyncMessage_NetworkStatus_) isSyncMessage_Payload() {}
 
 func (*SyncMessage_PipelineStatus_) isSyncMessage_Payload() {}
@@ -309,6 +326,8 @@ func (*SyncMessage_SeriesDetails_) isSyncMessage_Payload() {}
 func (*SyncMessage_Positions_) isSyncMessage_Payload() {}
 
 func (*SyncMessage_GameTime_) isSyncMessage_Payload() {}
+
+func (*SyncMessage_WinSeries_) isSyncMessage_Payload() {}
 
 type SyncMessage_NetworkStatus struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -766,12 +785,64 @@ func (x *SyncMessage_GameTime) GetTime() int32 {
 	return 0
 }
 
+type SyncMessage_WinSeries struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	One           int32                  `protobuf:"varint,1,opt,name=one,proto3" json:"one,omitempty"`
+	Two           int32                  `protobuf:"varint,2,opt,name=two,proto3" json:"two,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SyncMessage_WinSeries) Reset() {
+	*x = SyncMessage_WinSeries{}
+	mi := &file_sync_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SyncMessage_WinSeries) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SyncMessage_WinSeries) ProtoMessage() {}
+
+func (x *SyncMessage_WinSeries) ProtoReflect() protoreflect.Message {
+	mi := &file_sync_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SyncMessage_WinSeries.ProtoReflect.Descriptor instead.
+func (*SyncMessage_WinSeries) Descriptor() ([]byte, []int) {
+	return file_sync_proto_rawDescGZIP(), []int{0, 8}
+}
+
+func (x *SyncMessage_WinSeries) GetOne() int32 {
+	if x != nil {
+		return x.One
+	}
+	return 0
+}
+
+func (x *SyncMessage_WinSeries) GetTwo() int32 {
+	if x != nil {
+		return x.Two
+	}
+	return 0
+}
+
 var File_sync_proto protoreflect.FileDescriptor
 
 const file_sync_proto_rawDesc = "" +
 	"\n" +
 	"\n" +
-	"sync.proto\x12\x04mlbb\"\xcd\v\n" +
+	"sync.proto\x12\x04mlbb\"\xcd\f\n" +
 	"\vSyncMessage\x12*\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x16.mlbb.SyncMessage.EnumR\x04type\x12H\n" +
 	"\x0enetwork_status\x18\x02 \x01(\v2\x1f.mlbb.SyncMessage.NetworkStatusH\x00R\rnetworkStatus\x12K\n" +
@@ -781,7 +852,9 @@ const file_sync_proto_rawDesc = "" +
 	"pause_game\x18\x05 \x01(\v2\x1b.mlbb.SyncMessage.PauseGameH\x00R\tpauseGame\x12H\n" +
 	"\x0eseries_details\x18\x06 \x01(\v2\x1f.mlbb.SyncMessage.SeriesDetailsH\x00R\rseriesDetails\x12;\n" +
 	"\tpositions\x18\a \x01(\v2\x1b.mlbb.SyncMessage.PositionsH\x00R\tpositions\x129\n" +
-	"\tgame_time\x18\b \x01(\v2\x1a.mlbb.SyncMessage.GameTimeH\x00R\bgameTime\x1aI\n" +
+	"\tgame_time\x18\b \x01(\v2\x1a.mlbb.SyncMessage.GameTimeH\x00R\bgameTime\x12<\n" +
+	"\n" +
+	"win_series\x18\t \x01(\v2\x1b.mlbb.SyncMessage.WinSeriesH\x00R\twinSeries\x1aI\n" +
 	"\rNetworkStatus\x12\x1a\n" +
 	"\binterval\x18\x01 \x01(\x01R\binterval\x12\x1c\n" +
 	"\tlatencies\x18\x02 \x01(\x01R\tlatencies\x1a\xaf\x01\n" +
@@ -818,7 +891,10 @@ const file_sync_proto_rawDesc = "" +
 	"\tPositions\x12\x12\n" +
 	"\x04name\x18\x01 \x03(\tR\x04name\x1a\x1e\n" +
 	"\bGameTime\x12\x12\n" +
-	"\x04time\x18\x01 \x01(\x05R\x04time\"~\n" +
+	"\x04time\x18\x01 \x01(\x05R\x04time\x1a/\n" +
+	"\tWinSeries\x12\x10\n" +
+	"\x03one\x18\x01 \x01(\x05R\x03one\x12\x10\n" +
+	"\x03two\x18\x02 \x01(\x05R\x03two\"\x8e\x01\n" +
 	"\x04Enum\x12\x12\n" +
 	"\x0eNETWORK_STATUS\x10\x00\x12\x13\n" +
 	"\x0fPIPELINE_STATUS\x10\x01\x12\v\n" +
@@ -827,7 +903,9 @@ const file_sync_proto_rawDesc = "" +
 	"PAUSE_GAME\x10\x03\x12\x12\n" +
 	"\x0eSERIES_DETAILS\x10\x04\x12\r\n" +
 	"\tPOSITIONS\x10\x05\x12\r\n" +
-	"\tGAME_TIME\x10\x06B\t\n" +
+	"\tGAME_TIME\x10\x06\x12\x0e\n" +
+	"\n" +
+	"WIN_SERIES\x10\aB\t\n" +
 	"\apayloadB'Z%mlbb_backend/core/interfaces/protobufb\x06proto3"
 
 var (
@@ -843,7 +921,7 @@ func file_sync_proto_rawDescGZIP() []byte {
 }
 
 var file_sync_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_sync_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
+var file_sync_proto_msgTypes = make([]protoimpl.MessageInfo, 10)
 var file_sync_proto_goTypes = []any{
 	(SyncMessage_Enum)(0),                        // 0: mlbb.SyncMessage.Enum
 	(SyncMessage_PipelineStatus_PipelineEnum)(0), // 1: mlbb.SyncMessage.PipelineStatus.PipelineEnum
@@ -856,6 +934,7 @@ var file_sync_proto_goTypes = []any{
 	(*SyncMessage_SeriesDetails)(nil),            // 8: mlbb.SyncMessage.SeriesDetails
 	(*SyncMessage_Positions)(nil),                // 9: mlbb.SyncMessage.Positions
 	(*SyncMessage_GameTime)(nil),                 // 10: mlbb.SyncMessage.GameTime
+	(*SyncMessage_WinSeries)(nil),                // 11: mlbb.SyncMessage.WinSeries
 }
 var file_sync_proto_depIdxs = []int32{
 	0,  // 0: mlbb.SyncMessage.type:type_name -> mlbb.SyncMessage.Enum
@@ -866,13 +945,14 @@ var file_sync_proto_depIdxs = []int32{
 	8,  // 5: mlbb.SyncMessage.series_details:type_name -> mlbb.SyncMessage.SeriesDetails
 	9,  // 6: mlbb.SyncMessage.positions:type_name -> mlbb.SyncMessage.Positions
 	10, // 7: mlbb.SyncMessage.game_time:type_name -> mlbb.SyncMessage.GameTime
-	1,  // 8: mlbb.SyncMessage.PipelineStatus.state:type_name -> mlbb.SyncMessage.PipelineStatus.PipelineEnum
-	5,  // 9: mlbb.SyncMessage.Lineups.lineup:type_name -> mlbb.SyncMessage.Lineup
-	10, // [10:10] is the sub-list for method output_type
-	10, // [10:10] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	11, // 8: mlbb.SyncMessage.win_series:type_name -> mlbb.SyncMessage.WinSeries
+	1,  // 9: mlbb.SyncMessage.PipelineStatus.state:type_name -> mlbb.SyncMessage.PipelineStatus.PipelineEnum
+	5,  // 10: mlbb.SyncMessage.Lineups.lineup:type_name -> mlbb.SyncMessage.Lineup
+	11, // [11:11] is the sub-list for method output_type
+	11, // [11:11] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_sync_proto_init() }
@@ -888,6 +968,7 @@ func file_sync_proto_init() {
 		(*SyncMessage_SeriesDetails_)(nil),
 		(*SyncMessage_Positions_)(nil),
 		(*SyncMessage_GameTime_)(nil),
+		(*SyncMessage_WinSeries_)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -895,7 +976,7 @@ func file_sync_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_sync_proto_rawDesc), len(file_sync_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   9,
+			NumMessages:   10,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

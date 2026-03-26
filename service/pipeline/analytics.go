@@ -11,6 +11,7 @@ import (
 	"mlbb_backend/core/config"
 	"mlbb_backend/core/interfaces/ezjson"
 	"mlbb_backend/core/interfaces/protobuf"
+	"mlbb_backend/service/db"
 )
 
 func (p *pipeline) processData() {
@@ -542,7 +543,6 @@ func (p *pipeline) processPostGame(data ezjson.PostData) {
 		p.history.TeamData[i].RedBuff = campData.RedBuff
 		p.history.TeamData[i].IsWin = campData.Campid == data.Win
 
-		// TODO: depricated
 		msgs := [3][]byte{}
 		var err error
 		msgs[0], err = protobuf.ComposeTeamDataChange(i+1, "blueBuff", campData.BlueBuff)
@@ -575,6 +575,27 @@ func (p *pipeline) processPostGame(data ezjson.PostData) {
 		log.Fatal().Err(err).Msg("compose update best of failed")
 	} else {
 		p.ws.Broadcast(msgByte)
+	}
+
+	if err := db.GetDb().UpdateBanPickRate(data.Camps[0].BanList, data.Camps[0].PickList); err != nil {
+		log.Fatal().Err(err).Msg("compose pick rate failed")
+	}
+	if err := db.GetDb().UpdateBanPickRate(data.Camps[1].BanList, data.Camps[1].PickList); err != nil {
+		log.Fatal().Err(err).Msg("compose pick rate failed")
+	}
+
+	if err := db.GetDb().UpdateWinRate(data.Camps[data.Win-1].PickList); err != nil {
+		log.Fatal().Err(err).Msg("compose winrate failed")
+	}
+
+	if teamOneWins, teamTwoWins, err := db.GetDb().UpdateWinTeam(data.Win); err != nil {
+		log.Fatal().Err(err).Msg("compose winteam failed")
+	} else {
+		if msgByte, err := protobuf.ComposeWinSeriesMessage(teamOneWins, teamTwoWins); err != nil {
+			log.Fatal().Err(err).Msg("compose win series failed")
+		} else {
+			p.ws.DirectGroup("stream", msgByte)
+		}
 	}
 }
 

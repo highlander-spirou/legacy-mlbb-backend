@@ -144,6 +144,8 @@ WHERE t1.id = ?
 }
 
 func (db *Db) QuerySeriesDetails() (*protobuf.SyncMessage_SeriesDetails, error) {
+	// TODO: fix this to return full data
+	// TODO: query current match from match history
 	var data = new(protobuf.SyncMessage_SeriesDetails)
 	var teamOneCoach sql.NullString
 	var teamTwoCoach sql.NullString
@@ -151,7 +153,6 @@ func (db *Db) QuerySeriesDetails() (*protobuf.SyncMessage_SeriesDetails, error) 
 		`
 SELECT
     cs.total,
-    cs.match_num,
     cs.team_1_wins,
     cs.team_2_wins,
     t1.coach     AS team_1_coach,
@@ -165,7 +166,7 @@ FROM current_series AS cs
                    ON cs.team_2_name = t2.alias
 `,
 	).Scan(
-		&data.Total, &data.MatchNum, &data.TeamOneWins, &data.TeamTwoWins, &teamOneCoach, &teamTwoCoach,
+		&data.Total, &data.TeamOneWins, &data.TeamTwoWins, &teamOneCoach, &teamTwoCoach,
 		&data.TeamOneFull, &data.TeamTwoFull,
 	); err != nil {
 		return nil, err

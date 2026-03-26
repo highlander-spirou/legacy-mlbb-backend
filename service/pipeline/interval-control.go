@@ -11,7 +11,7 @@ import (
 const (
 	shortAlpha      = 0.3  // alpha for short term ewma
 	longAlpha       = 0.02 // alpha for long term ewma
-	minIntervalMs   = 1    // min time in ms between each request
+	minIntervalMs   = 50   // min time in ms between each request
 	defaultInterval = 500  // min time in ms for request interval
 	batchSize       = 16   // number of requests to calculate short-term ewma and update the fetch interval
 	k               = 0.2  // sensitivity exponent to adjust the interval
