@@ -110,6 +110,17 @@ func ComposeGameTimeMessage(gameTime int) ([]byte, error) {
 	)
 }
 
+func ComposeWinSeriesMessage(one, two int) ([]byte, error) {
+	return syncFactory(
+		SyncMessage_WIN_SERIES, &SyncMessage_WinSeries_{
+			WinSeries: &SyncMessage_WinSeries{
+				One: int32(one),
+				Two: int32(two),
+			},
+		},
+	)
+}
+
 func ComposeRuneChange(name string, runes map[string]int) ([]byte, error) {
 	pbValues := make(map[string]int64, len(runes))
 	for k, v := range runes {

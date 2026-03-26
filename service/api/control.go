@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/go-playground/validator/v10"
 	"github.com/mailru/easyjson"
 	"github.com/rs/zerolog/log"
 
@@ -28,25 +29,33 @@ func loadControlRouter(deps *deps) http.Handler {
 	// TODO: separates actual control to data
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /create-series", control.createSeries)
+	mux.HandleFunc("DELETE /delete-series", control.deleteSeries)
+
 	mux.HandleFunc("POST /create-match", control.createMatch)
+	mux.HandleFunc("DELETE /delete-match", control.deleteMatch)
+
 	mux.HandleFunc("POST /create-pipeline", control.createPipeline)
 	mux.HandleFunc("GET /start-match", control.startMatch)
 	mux.HandleFunc("GET /interrupt-pipeline", control.interuptPipelines)
 	mux.HandleFunc("GET /rerun-pipeline", control.rerunPipeline)
 	mux.HandleFunc("DELETE /delete-pipeline", control.deletePipeline)
+
 	mux.HandleFunc("POST /save-lineup", control.saveLineUp)
 	mux.HandleFunc("GET /get-all-lineups", control.getAllLineUps)
 	mux.HandleFunc("GET /get-team-names", control.getTeamNames)
+
 	mux.HandleFunc("POST /change-page", control.changePage)
 	mux.HandleFunc("POST /change-bottom-panel", control.changeBottomPanel)
 	mux.HandleFunc("POST /change-side-panel", control.changeSidePanel)
 	mux.HandleFunc("POST /change-show-banpick", control.changeShowBanpick)
+	mux.HandleFunc("POST /change-last-pick", control.changeLastPick)
+	mux.HandleFunc("POST /select-bestof", control.selectBestOf)
+
+	mux.HandleFunc("POST /update-position", control.updatePosition)
+
 	mux.HandleFunc("GET /get-banpick-stat/{id}", control.getBanPickStat)
 	mux.HandleFunc("POST /change-matchup-panel", control.changeMatchupPanel)
 	mux.HandleFunc("GET /get-last-pick", control.getLastPick)
-	mux.HandleFunc("POST /change-last-pick", control.changeLastPick)
-	mux.HandleFunc("POST /update-position", control.updatePosition)
-	mux.HandleFunc("POST /select-bestof", control.selectBestOf)
 
 	return mux
 }
@@ -56,6 +65,11 @@ func (c *controlRouter) createSeries(w http.ResponseWriter, r *http.Request) {
 	var dto ezjson.CreateSeriesDTO
 	if err := easyjson.UnmarshalFromReader(r.Body, &dto); err != nil {
 		log.Error().Err(err).Msg("failed to unmarshal request body")
+		writeJson(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	if err := validator.New().Struct(dto); err != nil {
 		writeJson(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -71,11 +85,24 @@ func (c *controlRouter) createSeries(w http.ResponseWriter, r *http.Request) {
 	writeJson(w, http.StatusCreated, "created series")
 }
 
+func (c *controlRouter) deleteSeries(w http.ResponseWriter, r *http.Request) {
+	if err := db.GetDb().DeleteSeries(); err != nil {
+		log.Error().Err(err).Msg("failed to delete series")
+		writeJson(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+}
+
 func (c *controlRouter) createMatch(w http.ResponseWriter, r *http.Request) {
 	defer r.Body.Close()
 	var dto ezjson.CreateMatchDTO
 	if err := easyjson.UnmarshalFromReader(r.Body, &dto); err != nil {
 		log.Error().Err(err).Msg("failed to unmarshal request body")
+		writeJson(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	if err := validator.New().Struct(dto); err != nil {
 		writeJson(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -200,6 +227,8 @@ func (c *controlRouter) saveLineUp(w http.ResponseWriter, r *http.Request) {
 		writeJson(w, http.StatusBadRequest, err.Error())
 		return
 	}
+
+	// TODO: change to server dispatch
 
 	writeJson(w, http.StatusCreated, "saved lineup")
 }
@@ -549,5 +578,12 @@ func (c *controlRouter) selectBestOf(w http.ResponseWriter, r *http.Request) {
 		return
 	} else {
 		c.deps.ws.Broadcast(msgByte)
+	}
+}
+
+func (c *controlRouter) deleteMatch(w http.ResponseWriter, r *http.Request) {
+	if err := db.GetDb().DeleteMatch(); err != nil {
+		writeJson(w, http.StatusBadRequest, err.Error())
+		return
 	}
 }

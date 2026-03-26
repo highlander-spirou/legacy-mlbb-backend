@@ -16,14 +16,17 @@ type Db struct {
 
 func newDbService(cfg *config.Config) *Db {
 
-	db, err := sql.Open("sqlite", cfg.DbPath+"/data.db")
+	db, err := sql.Open(
+		"sqlite",
+		cfg.DbPath+"/data.db?_pragma=journal_mode(WAL)&_pragma=synchronous(OFF)&_pragma=temp_store(MEMORY)&_pragma=foreign_keys(ON)",
+	)
 
 	if err != nil {
 		log.Fatal().Err(err).Msg("failed to open db")
 	}
 
-	if err := optimizeDb(db); err != nil {
-		log.Fatal().Err(err).Msg("failed to optimize db")
+	if err := verifyFkConstraint(db); err != nil {
+		log.Fatal().Err(err).Msg("failed to verify fk constraint")
 	}
 
 	if err := createTableChampionArchive(db); err != nil {
@@ -42,8 +45,16 @@ func newDbService(cfg *config.Config) *Db {
 		log.Fatal().Err(err).Msg("failed to create table current_series")
 	}
 
+	if err := createCurrentSeriesTrigger(db); err != nil {
+		log.Fatal().Err(err).Msg("failed to create current series trigger")
+	}
+
 	if err := createTableCurrentMatch(db); err != nil {
 		log.Fatal().Err(err).Msg("failed to create table current_match")
+	}
+
+	if err := createCurrentMatchTrigger(db); err != nil {
+		log.Fatal().Err(err).Msg("failed to create current match trigger")
 	}
 
 	if err := createTableHistory(db); err != nil {
@@ -73,8 +84,10 @@ var (
 )
 
 func GetDb() *Db {
-	once.Do(func() {
-		instance = newDbService(config.GetConfig())
-	})
+	once.Do(
+		func() {
+			instance = newDbService(config.GetConfig())
+		},
+	)
 	return instance
 }

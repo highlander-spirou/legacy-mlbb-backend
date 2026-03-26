@@ -4,9 +4,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"strings"
 
 	"github.com/rs/zerolog/log"
+	"modernc.org/sqlite"
 
 	"mlbb_backend/core"
 	"mlbb_backend/core/interfaces"
@@ -55,11 +55,33 @@ func (db *Db) CreateSeries(seriesName string, teamAlias [2]string, matches int) 
 	return db.WithTransaction(
 		func(tx *sql.Tx) error {
 			if _, err := tx.Exec(
-				`INSERT INTO current_series(id, total, team_1_name, team_2_name) VALUES (?,?,?,?)`,
+				`
+INSERT INTO current_series(id, name, total, team_1_name, team_2_name)
+VALUES (1, ?, ?, ?, ?)
+ON CONFLICT (id) DO UPDATE
+  SET name        = excluded.name,
+      total       = excluded.total,
+      team_1_name = excluded.team_1_name,
+      team_2_name = excluded.team_2_name
+`,
 				seriesName, matches, teamAlias[0], teamAlias[1],
 			); err != nil {
 				log.Error().Err(err).Msg("Failed to insert series")
+				var sqlErr *sqlite.Error
+				if errors.As(err, &sqlErr) {
+					if sqlErr.Code() == 787 {
+						return errors.New("team name not found in team_info table")
+					}
+				}
 				return err
+			}
+
+			if _, err := tx.Exec(
+				`
+INSERT INTO current_match(id, alias) VALUES (1, ?), (2, ?)
+`, teamAlias[0], teamAlias[1],
+			); err != nil {
+				log.Error().Err(err).Msg("Failed to create series")
 			}
 
 			log.Debug().
@@ -73,6 +95,13 @@ func (db *Db) CreateSeries(seriesName string, teamAlias [2]string, matches int) 
 	)
 }
 
+func (db *Db) DeleteSeries() error {
+	if _, err := db.db.Exec("DELETE FROM current_series WHERE id = 1"); err != nil {
+		return err
+	}
+	return nil
+}
+
 func (db *Db) CreateMatch(
 	matchName string, teamOrder [2]string, currentMatch int, names [2]interfaces.NamesByRoles,
 ) error {
@@ -82,11 +111,67 @@ func (db *Db) CreateMatch(
 			if _, err := tx.Exec(
 				`
 INSERT INTO match_history(match_id, match_order, series_id)
-SELECT ?, ?, id FROM current_series LIMIT 1
+SELECT ?, ?, name FROM current_series LIMIT 1
 		`, matchName, currentMatch,
 			); err != nil {
 				log.Error().Err(err).Msg("Failed to insert match")
 				return err
+			}
+
+			stmt, err := tx.Prepare(
+				`
+INSERT INTO current_match (id, alias, exp, jgl, mid, roam, gold)
+VALUES (?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT(id)
+  DO UPDATE
+  SET alias = excluded.alias,
+      exp   = excluded.exp,
+      jgl   = excluded.jgl,
+      mid   = excluded.mid,
+      roam  = excluded.roam,
+      gold  = excluded.gold
+`,
+			)
+
+			if err != nil {
+				return err
+			}
+
+			for i, name := range names {
+				if _, err := stmt.Exec(i+1, teamOrder[i], name.Exp, name.Jgl, name.Mid, name.Roam, name.Gold); err != nil {
+					log.Error().Err(err).Msg("Failed to insert name")
+					return err
+				}
+			}
+
+			namesList := []string{
+				names[0].Exp,
+				names[0].Jgl,
+				names[0].Mid,
+				names[0].Roam,
+				names[0].Gold,
+				names[1].Exp,
+				names[1].Jgl,
+				names[1].Mid,
+				names[1].Roam,
+				names[1].Gold,
+			}
+
+			stmt1, err := tx.Prepare(
+				`
+INSERT INTO positions(id, name)
+VALUES (?, ?)
+ON CONFLICT(id) DO UPDATE
+  SET name = excluded.name
+`,
+			)
+			if err != nil {
+				return err
+			}
+			for i, name := range namesList {
+				if _, err := stmt1.Exec(i, name); err != nil {
+					return err
+				}
 			}
 
 			log.Debug().
@@ -94,19 +179,6 @@ SELECT ?, ?, id FROM current_series LIMIT 1
 				Int("currentMatch", currentMatch).
 				Interface("names", names).
 				Msg("Create match")
-
-			stmt, err := tx.Prepare(`INSERT INTO current_match(alias, exp, jgl, mid, roam, gold) VALUES (?,?,?,?,?,?)`)
-
-			if err != nil {
-				return err
-			}
-
-			for i, name := range names {
-				if _, err := stmt.Exec(teamOrder[i], name.Exp, name.Jgl, name.Mid, name.Roam, name.Gold); err != nil {
-					log.Error().Err(err).Msg("Failed to insert name")
-					return err
-				}
-			}
 
 			return nil
 		},
@@ -350,29 +422,29 @@ func (db *Db) UpdatePosition(names []string) error {
 	return db.WithTransaction(
 		func(tx *sql.Tx) error {
 			if len(names) == 0 {
-				return nil
+				return errors.New("no position names provided")
 			}
 
-			var (
-				values []string
-				args   []any
+			stmt, err := tx.Prepare(
+				`
+INSERT INTO positions(id, name)
+VALUES (?, ?)
+ON CONFLICT(id) DO UPDATE
+  SET name = excluded.name
+`,
 			)
 
-			for i, name := range names {
-				values = append(values, "(?, ?)")
-				args = append(args, i, name)
-			}
-
-			query := `
-			INSERT INTO positions (id, name)
-			VALUES ` + strings.Join(values, ",") + `
-			ON CONFLICT(id) DO UPDATE SET name = excluded.name
-		`
-
-			if _, err := tx.Exec(query, args...); err != nil {
-				log.Error().Err(err).Msg("Failed to update positions")
+			if err != nil {
 				return err
 			}
+
+			for i, name := range names {
+				if _, err := stmt.Exec(i, name); err != nil {
+					log.Error().Err(err).Str("name", name).Msg("Failed to update position")
+					return err
+				}
+			}
+
 			return nil
 		},
 	)
@@ -414,6 +486,104 @@ ON CONFLICT (id) DO UPDATE SET best_ofs = excluded.best_ofs
 				return err
 			}
 
+			return nil
+		},
+	)
+}
+
+func (db *Db) UpdateBanPickRate(bans, picks []int) error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			stmt, err := tx.Prepare(
+				`
+INSERT INTO banpickstats(id, bans) VALUES (?, 1)
+ON CONFLICT(id) DO UPDATE SET bans = bans + 1
+`,
+			)
+			if err != nil {
+				return errors.Join(errors.New("error prepare insert ban statement"), err)
+			}
+			stmt1, err := tx.Prepare(
+				`
+INSERT INTO banpickstats(id, picks) VALUES (?, 1)
+ON CONFLICT(id) DO UPDATE SET picks = picks + 1
+`,
+			)
+			if err != nil {
+				return errors.Join(errors.New("error prepare insert pick statement"), err)
+			}
+
+			for _, ban := range bans {
+				if _, err := stmt.Exec(ban); err != nil {
+					log.Error().Err(err).Int("ban_id", ban).Msg("Failed to insert ban")
+					return errors.Join(errors.New("error executing ban statement"), err)
+				}
+			}
+
+			for _, pick := range picks {
+				if _, err := stmt1.Exec(pick); err != nil {
+					log.Error().Err(err).Int("pick_id", pick).Msg("Failed to insert pick")
+					return errors.Join(errors.New("error executing pick statement"), err)
+				}
+			}
+
+			return nil
+		},
+	)
+}
+
+func (db *Db) UpdateWinRate(wins []int) error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			stmt, err := tx.Prepare(
+				`
+INSERT INTO banpickstats(id, wins) VALUES (?, 1)
+ON CONFLICT(id) DO UPDATE SET wins = wins + 1
+`,
+			)
+			if err != nil {
+				return errors.Join(errors.New("error prepare insert win statement"), err)
+			}
+
+			for _, win := range wins {
+				if _, err := stmt.Exec(win); err != nil {
+					log.Error().Err(err).Int("win_id", win).Msg("Failed to insert win")
+					return errors.Join(errors.New("error executing wins statement"), err)
+				}
+			}
+
+			return nil
+		},
+	)
+}
+
+func (db *Db) UpdateWinTeam(index int) (int, int, error) {
+	var team1Wins, team2Wins int
+
+	err := db.WithTransaction(
+		func(tx *sql.Tx) error {
+			return tx.QueryRow(
+				`
+UPDATE current_series
+SET team_1_wins = team_1_wins +
+			(team_1_name = (SELECT alias FROM current_match WHERE id = ?)),
+		team_2_wins = team_2_wins +
+			(team_2_name = (SELECT alias FROM current_match WHERE id = ?))
+RETURNING team_1_wins, team_2_wins
+		`, index, index,
+			).Scan(&team1Wins, &team2Wins)
+		},
+	)
+
+	return team1Wins, team2Wins, err
+}
+
+func (db *Db) DeleteMatch() error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			if _, err := tx.Exec(`DELETE FROM current_match WHERE id IS NOT null`); err != nil {
+				return err
+			}
 			return nil
 		},
 	)

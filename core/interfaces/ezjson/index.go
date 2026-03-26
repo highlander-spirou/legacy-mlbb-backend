@@ -5,16 +5,16 @@ import (
 )
 
 type CreateSeriesDTO struct {
-	Name    string `json:"name"`
-	TeamOne string `json:"TeamOne"`
-	TeamTwo string `json:"TeamTwo"`
-	Matches int    `json:"matches"`
+	Name    string `json:"name" validate:"required"`
+	TeamOne string `json:"TeamOne" validate:"required"`
+	TeamTwo string `json:"TeamTwo" validate:"required"`
+	Matches int    `json:"matches" validate:"min=1,max=7"`
 }
 
 type CreateMatchDTO struct {
-	Match   string                     `json:"match_name"`
-	Order   [2]string                  `json:"order"`
-	Current int                        `json:"current"`
+	Match   string                     `json:"match_name" validate:"required"`
+	Order   [2]string                  `json:"order" validate:"dive,required"`
+	Current int                        `json:"current" validate:"required,gt=0,lt=8"`
 	Names   [2]interfaces.NamesByRoles `json:"names"`
 }
 
