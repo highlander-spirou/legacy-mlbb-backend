@@ -227,19 +227,22 @@ func ComposeOnPickMessage(side int, ids []int64) ([]byte, error) {
 	)
 }
 
-func ComposePickByNameChange(name string, pick int64) ([]byte, error) {
+func ComposePickByNameChange(data map[string]int64, side int) ([]byte, error) {
+	picksByName := make([]*GameUpdateMessage_PickByName, len(data))
+	i := 0
+	for k, v := range data {
+		picksByName[i] = &GameUpdateMessage_PickByName{
+			Name: k,
+			Pick: v,
+		}
+		i++
+	}
+
 	return gameUpdateFactory(
 		GameUpdateMessage_ADJUST_PICK, &GameUpdateMessage_AdjustPick_{
-			AdjustPick: &GameUpdateMessage_AdjustPick{Name: name, Pick: pick},
-		},
-	)
-}
-
-func ComposePickSwapMessage(side int, original int, destination int) ([]byte, error) {
-	return gameUpdateFactory(
-		GameUpdateMessage_PICK_SWAP, &GameUpdateMessage_AdjustPickV2_{
-			AdjustPickV2: &GameUpdateMessage_AdjustPickV2{
-				Side: int32(side), Original: int32(original), Destination: int32(destination),
+			AdjustPick: &GameUpdateMessage_AdjustPick{
+				Side:  int32(side),
+				Picks: picksByName,
 			},
 		},
 	)

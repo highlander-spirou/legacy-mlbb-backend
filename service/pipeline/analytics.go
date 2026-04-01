@@ -9,8 +9,8 @@ import (
 
 	"mlbb_backend/core"
 	"mlbb_backend/core/config"
-	"mlbb_backend/core/interfaces/ezjson"
-	"mlbb_backend/core/interfaces/protobuf"
+	"mlbb_backend/core/dto/cjson"
+	"mlbb_backend/core/dto/protobuf"
 	"mlbb_backend/service/db"
 )
 
@@ -30,7 +30,7 @@ func (p *pipeline) processData() {
 			if !ok {
 				return
 			}
-			var streamResponse ezjson.StreamResponse
+			var streamResponse cjson.StreamResponse
 			if err := easyjson.Unmarshal(resp, &streamResponse); err != nil {
 				log.Fatal().Err(err).Str("body", string(resp)).Msg("error unmarshalling stream response")
 				return
@@ -78,7 +78,7 @@ func (p *pipeline) processData() {
 filterBrokenResponse filter internal gameState error, i.e, wrong battleid, wrong argument ...
 that response with successful status.
 */
-func filterBrokenResponse(data ezjson.StreamResponse) bool {
+func filterBrokenResponse(data cjson.StreamResponse) bool {
 	status := data.Code == 0 && data.Message == "success"
 	if !status {
 		log.Error().Str("scope", "filterBrokenResponse").Msg(data.Message)
@@ -86,7 +86,7 @@ func filterBrokenResponse(data ezjson.StreamResponse) bool {
 	return status
 }
 
-func (p *pipeline) filterPaused(data ezjson.StreamData) bool {
+func (p *pipeline) filterPaused(data cjson.StreamData) bool {
 	isPaused := data.BanpickPaused || data.Paused
 
 	if p.history.changePauseStatus(isPaused) {
@@ -100,13 +100,13 @@ func (p *pipeline) filterPaused(data ezjson.StreamData) bool {
 	return isPaused
 }
 
-type CampArray = [2]ezjson.Camp
+type CampArray = [2]cjson.Camp
 
-func extractTeamStruct(item ezjson.StreamData) CampArray {
+func extractTeamStruct(item cjson.StreamData) CampArray {
 	var camps CampArray
 
 	if blueIndex := slices.IndexFunc(
-		item.Camplist, func(i ezjson.Camp) bool {
+		item.Camplist, func(i cjson.Camp) bool {
 			return i.CampId == 1
 		},
 	); blueIndex < 0 {
@@ -116,7 +116,7 @@ func extractTeamStruct(item ezjson.StreamData) CampArray {
 	}
 
 	if redIndex := slices.IndexFunc(
-		item.Camplist, func(i ezjson.Camp) bool {
+		item.Camplist, func(i cjson.Camp) bool {
 			return i.CampId == 2
 		},
 	); redIndex < 0 {
@@ -132,7 +132,7 @@ func (p *pipeline) doStartBan(camps CampArray) {
 	players := slices.Concat(camps[0].Players, camps[1].Players)
 
 	banIdx := slices.IndexFunc(
-		players, func(x ezjson.Player) bool {
+		players, func(x cjson.Player) bool {
 			return x.Banning
 		},
 	)
@@ -190,14 +190,14 @@ func glowMapDecider(side int, currentLength int) int {
 }
 
 func (p *pipeline) doStartPick(camps CampArray) {
-	predicate := func(item ezjson.Player) bool {
+	predicate := func(item cjson.Player) bool {
 		return item.Picking
 	}
 
 	bluePicks := core.Filter(camps[0].Players, predicate)
 	redPicks := core.Filter(camps[1].Players, predicate)
 
-	reducer := func(acc int, cur ezjson.Player) int {
+	reducer := func(acc int, cur cjson.Player) int {
 		if cur.PickChamp != 0 {
 			acc++
 		}
@@ -227,7 +227,7 @@ func (p *pipeline) doStartPick(camps CampArray) {
 }
 
 func (p *pipeline) doWhenPick(camps CampArray) {
-	reducer := func(acc []int64, cur ezjson.Player) []int64 {
+	reducer := func(acc []int64, cur cjson.Player) []int64 {
 		if cur.PickChamp != 0 {
 			acc = append(acc, cur.PickChamp)
 			return acc
@@ -248,26 +248,24 @@ func (p *pipeline) doWhenPick(camps CampArray) {
 	}
 }
 
-func (p *pipeline) handleAdjust(data ezjson.StreamData) {
-	if ok := p.history.checkAdjustTimestamp(); !ok {
-		return
-	}
-
-	reducer := func(acc map[string]int64, cur ezjson.Player) map[string]int64 {
+func (p *pipeline) handleAdjust(data cjson.StreamData) {
+	reducer := func(acc map[string]int64, cur cjson.Player) map[string]int64 {
 		acc[cur.Name] = cur.PickChamp
 		return acc
 	}
 
 	camps := extractTeamStruct(data)
-	players := append(camps[0].Players, camps[1].Players...)
-	playersPicks := core.Reduce(players, reducer, map[string]int64{})
 
-	// TODO: redo this feature
-	//p.monitorSwap(camps)
-
-	for key, val := range playersPicks {
-		if p.history.changePicksByName(key, val) {
-			msgByte, err := protobuf.ComposePickByNameChange(key, val)
+	for i, campData := range camps {
+		isChange := false
+		playersPicks := core.Reduce(campData.Players, reducer, map[string]int64{})
+		for key, val := range playersPicks {
+			if p.history.changePicksByName(key, val) {
+				isChange = true
+			}
+		}
+		if isChange {
+			msgByte, err := protobuf.ComposePickByNameChange(playersPicks, i+1)
 			if err != nil {
 				log.Fatal().Err(err).Msg("compose pick failed")
 			}
@@ -276,21 +274,7 @@ func (p *pipeline) handleAdjust(data ezjson.StreamData) {
 	}
 }
 
-func (p *pipeline) monitorSwap(camps CampArray) {
-	for i, campData := range camps {
-		if isSwap, swaps := p.history.updateSwaps(campData, i); isSwap {
-			for _, swap := range swaps {
-				msgByte, err := protobuf.ComposePickSwapMessage(i, swap[0], swap[1])
-				if err != nil {
-					log.Fatal().Err(err).Msg("compose pick failed")
-				}
-				p.ws.DirectGroup("stream", msgByte)
-			}
-		}
-	}
-}
-
-func (p *pipeline) handlePlay(data ezjson.StreamData) {
+func (p *pipeline) handlePlay(data cjson.StreamData) {
 	camps := extractTeamStruct(data)
 	p.monitorRune(camps)
 	p.monitorCampData(camps)
@@ -361,7 +345,7 @@ func (p *pipeline) monitorCampData(camps CampArray) {
 	}
 }
 
-func (p *pipeline) monitorPlayer(data []ezjson.Player) {
+func (p *pipeline) monitorPlayer(data []cjson.Player) {
 	for _, player := range data {
 		if state, ok := p.history.Players[player.Name]; ok {
 			playerChanges := state.updataValues(player)
@@ -419,7 +403,7 @@ func (p *pipeline) autoTurnoffSidePanel(side string) {
 	}
 }
 
-func (p *pipeline) monitorTortoise(data ezjson.StreamData) {
+func (p *pipeline) monitorTortoise(data cjson.StreamData) {
 	if isChange := p.history.updateTortoiseTimer(data.TortoiseLeftTime); isChange {
 		bossPanelPosition := config.GetConfig().BossSpawnPanelPosition
 		if bossPanelPosition == "side" {
@@ -439,7 +423,7 @@ func (p *pipeline) monitorTortoise(data ezjson.StreamData) {
 	}
 }
 
-func (p *pipeline) monitorLord(data ezjson.StreamData) {
+func (p *pipeline) monitorLord(data cjson.StreamData) {
 	if isChange := p.history.updateLordTimer(data.LordLeftTime); isChange {
 		bossPanelPosition := config.GetConfig().BossSpawnPanelPosition
 		if bossPanelPosition == "side" {
@@ -459,7 +443,7 @@ func (p *pipeline) monitorLord(data ezjson.StreamData) {
 	}
 }
 
-func (p *pipeline) monitorKillSignal(data ezjson.StreamData) {
+func (p *pipeline) monitorKillSignal(data cjson.StreamData) {
 	if ok, bossType, killerName, isSteal, side := p.history.updateKillEvent(data); ok {
 		switch bossType {
 		case "tortoise":
@@ -526,7 +510,7 @@ func (p *pipeline) handleEndStream() {
 		log.Fatal().Err(err).Msg("error fetching end data")
 	}
 
-	var streamResponse ezjson.PostResponse
+	var streamResponse cjson.PostResponse
 	if err := easyjson.Unmarshal(resp, &streamResponse); err != nil {
 		log.Fatal().Err(err).Str("body", string(resp)).Msg("error unmarshalling stream response")
 		return
@@ -535,7 +519,7 @@ func (p *pipeline) handleEndStream() {
 	p.processPostGame(streamResponse.Data)
 }
 
-func (p *pipeline) processPostGame(data ezjson.PostData) {
+func (p *pipeline) processPostGame(data cjson.PostData) {
 	p.history.PostGame.Win = data.Win
 
 	for i, campData := range data.Camps {
@@ -599,7 +583,7 @@ func (p *pipeline) processPostGame(data ezjson.PostData) {
 	}
 }
 
-func (p *pipeline) updateBestOf(data ezjson.PostPlayer) {
+func (p *pipeline) updateBestOf(data cjson.PostPlayer) {
 	if data.DmgDealt > p.history.bestOf[protobuf.GameUpdateMessage_Bestof_DEALT].value {
 		p.history.bestOf[protobuf.GameUpdateMessage_Bestof_DEALT] = bestOfValue{
 			name:  data.Name,

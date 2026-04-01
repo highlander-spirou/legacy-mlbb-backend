@@ -1,4 +1,4 @@
-package ezjson
+package cjson
 
 type StreamResponse struct {
 	Code    int        `json:"code"`

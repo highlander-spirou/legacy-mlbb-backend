@@ -6,7 +6,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
-	"mlbb_backend/core/interfaces/protobuf"
+	"mlbb_backend/core/dto/protobuf"
 )
 
 type clientMessage struct {

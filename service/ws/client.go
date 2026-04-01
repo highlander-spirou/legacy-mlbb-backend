@@ -8,7 +8,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"google.golang.org/protobuf/proto"
 
-	"mlbb_backend/core/interfaces/protobuf"
+	"mlbb_backend/core/dto/protobuf"
 )
 
 type ClientType string

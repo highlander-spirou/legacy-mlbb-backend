@@ -5,8 +5,8 @@ import (
 	"time"
 
 	"mlbb_backend/core"
-	"mlbb_backend/core/interfaces/ezjson"
-	"mlbb_backend/core/interfaces/protobuf"
+	"mlbb_backend/core/dto/cjson"
+	"mlbb_backend/core/dto/protobuf"
 	"mlbb_backend/service/db"
 	"mlbb_backend/static"
 )
@@ -140,7 +140,7 @@ type camp struct {
 	IsWin    bool `json:"isWin"`
 }
 
-func (c *camp) updateTeamValue(old ezjson.Camp) []string {
+func (c *camp) updateTeamValue(old cjson.Camp) []string {
 	var changes = make([]string, 0)
 
 	if old.Money > c.Money {
@@ -177,7 +177,7 @@ type goldMap struct {
 }
 
 // convertGoldmap converts goldMap from game server
-func convertGoldmap(data ezjson.GoldMap, totalGold int) goldMap {
+func convertGoldmap(data cjson.GoldMap, totalGold int) goldMap {
 	passiveGold := totalGold - (data.Minion + data.Creeps + data.Objectives + data.Turrets + data.Equipment + data.Kills + data.Emblem)
 
 	return goldMap{
@@ -230,7 +230,7 @@ var incrementalNumericFields = []protobuf.GameUpdateMessage_PlayerUpdate_UpdateE
 	protobuf.GameUpdateMessage_PlayerUpdate_LEVEL,
 }
 
-func (p *playerData) updataValues(incoming ezjson.Player) []playerDataChange {
+func (p *playerData) updataValues(incoming cjson.Player) []playerDataChange {
 	changes := make([]playerDataChange, 0)
 	changes = slices.Concat(p.updateIncrementalFields(incoming), changes)
 	if p.updateGold(incoming) {
@@ -263,7 +263,7 @@ func (p *playerData) updataValues(incoming ezjson.Player) []playerDataChange {
 	return changes
 }
 
-func (p *playerData) updateIncrementalFields(incoming ezjson.Player) []playerDataChange {
+func (p *playerData) updateIncrementalFields(incoming cjson.Player) []playerDataChange {
 	changes := make([]playerDataChange, 0)
 
 	update := func(current *int, incoming int, changeType protobuf.GameUpdateMessage_PlayerUpdate_UpdateEnum) {
@@ -289,7 +289,7 @@ func (p *playerData) updateIncrementalFields(incoming ezjson.Player) []playerDat
 	return changes
 }
 
-func (p *playerData) updateGold(incoming ezjson.Player) bool {
+func (p *playerData) updateGold(incoming cjson.Player) bool {
 	if incoming.Gold > p.GoldMap.Total {
 		p.GoldMap = convertGoldmap(incoming.GoldMap, incoming.Gold)
 		return true
@@ -297,7 +297,7 @@ func (p *playerData) updateGold(incoming ezjson.Player) bool {
 	return false
 }
 
-func (p *playerData) updateItems(incoming ezjson.Player) ([]int64, bool) {
+func (p *playerData) updateItems(incoming cjson.Player) ([]int64, bool) {
 	diff := core.Diff(p.Items, incoming.Items)
 
 	if len(diff) == 0 {
@@ -413,7 +413,7 @@ func (h *History) updateLordTimer(incoming int) bool {
 }
 
 // updateKillEvent returns event indicator (ok), boss type (lord or tortoise), killer name, is steal, side
-func (h *History) updateKillEvent(data ezjson.StreamData) (bool, string, string, bool, int) {
+func (h *History) updateKillEvent(data cjson.StreamData) (bool, string, string, bool, int) {
 	if len(data.Events) <= 0 || len(data.Events) == h.eventLength {
 		return false, "", "", false, 0
 	}
@@ -439,7 +439,7 @@ func (h *History) checkAdjustTimestamp() bool {
 	return false
 }
 
-func (h *History) updateSwaps(data ezjson.Camp, side int) (bool, [][2]int) {
+func (h *History) updateSwaps(data cjson.Camp, side int) (bool, [][2]int) {
 	incoming := picksOrderByNames(data.Players, h.namesOrderedByRow[side])
 
 	swaps := changedPositions(h.PickData.TempPicks[side], incoming)
@@ -468,7 +468,7 @@ func changedPositions[T comparable](oldSlice, newSlice []T) [][2]int {
 	return changes
 }
 
-func picksOrderByNames(items []ezjson.Player, names []string) []int64 {
+func picksOrderByNames(items []cjson.Player, names []string) []int64 {
 	m := make(map[string]int64, len(items))
 	for _, it := range items {
 		m[it.Name] = it.PickChamp

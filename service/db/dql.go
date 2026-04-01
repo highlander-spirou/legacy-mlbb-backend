@@ -7,12 +7,12 @@ import (
 	"github.com/mailru/easyjson"
 	"github.com/rs/zerolog/log"
 
-	"mlbb_backend/core/interfaces/ezjson"
-	"mlbb_backend/core/interfaces/protobuf"
+	"mlbb_backend/core/dto/cjson"
+	"mlbb_backend/core/dto/protobuf"
 )
 
-func (db *Db) GetAllLineups() (ezjson.LineupListDTO, error) {
-	var data ezjson.LineupListDTO
+func (db *Db) GetAllLineups() (cjson.LineupListDTO, error) {
+	var data cjson.LineupListDTO
 	rows, err := db.db.Query(`SELECT id, team, lineup FROM lineups ORDER BY id`)
 
 	if err != nil {
@@ -22,7 +22,7 @@ func (db *Db) GetAllLineups() (ezjson.LineupListDTO, error) {
 	defer rows.Close()
 
 	for rows.Next() {
-		var row ezjson.CreateLineupDTO
+		var row cjson.CreateLineupDTO
 		var sLineup string
 		if err := rows.Scan(&row.Id, &row.Team, &sLineup); err != nil {
 			log.Error().Err(err).Msg("Failed to scan row")
@@ -120,8 +120,8 @@ func (db *Db) GetMatchupPanel() (int, error) {
 	return data, nil
 }
 
-func (db *Db) QueryBanPickStat(id int) (ezjson.BanPickStatDTO, error) {
-	var data ezjson.BanPickStatDTO
+func (db *Db) QueryBanPickStat(id int) (cjson.BanPickStatDTO, error) {
+	var data cjson.BanPickStatDTO
 	if err := db.db.QueryRow(
 		`
 SELECT t1.id,

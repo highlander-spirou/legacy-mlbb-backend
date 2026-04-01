@@ -9,7 +9,7 @@ import (
 	"modernc.org/sqlite"
 
 	"mlbb_backend/core"
-	"mlbb_backend/core/interfaces"
+	"mlbb_backend/core/dto/cjson"
 )
 
 var (
@@ -103,7 +103,7 @@ func (db *Db) DeleteSeries() error {
 }
 
 func (db *Db) CreateMatch(
-	matchName string, teamOrder [2]string, currentMatch int, names [2]interfaces.NamesByRoles,
+	matchName string, teamOrder [2]string, currentMatch int, names [2]cjson.Lineup,
 ) error {
 	return db.WithTransaction(
 		func(tx *sql.Tx) error {

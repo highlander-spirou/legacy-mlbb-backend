@@ -1,8 +1,12 @@
-package ezjson
+package cjson
 
-import (
-	"mlbb_backend/core/interfaces"
-)
+type Lineup struct {
+	Exp  string `json:"exp"`
+	Jgl  string `json:"jgl"`
+	Mid  string `json:"mid"`
+	Roam string `json:"roam"`
+	Gold string `json:"gold"`
+}
 
 type CreateSeriesDTO struct {
 	Name    string `json:"name" validate:"required"`
@@ -12,16 +16,16 @@ type CreateSeriesDTO struct {
 }
 
 type CreateMatchDTO struct {
-	Match   string                     `json:"match_name" validate:"required"`
-	Order   [2]string                  `json:"order" validate:"dive,required"`
-	Current int                        `json:"current" validate:"required,gt=0,lt=8"`
-	Names   [2]interfaces.NamesByRoles `json:"names"`
+	Match   string    `json:"match_name" validate:"required"`
+	Order   [2]string `json:"order" validate:"dive,required"`
+	Current int       `json:"current" validate:"required,gt=0,lt=8"`
+	Names   [2]Lineup `json:"names"`
 }
 
 type CreateLineupDTO struct {
-	Id     string                  `json:"id"`
-	Team   string                  `json:"team"`
-	Lineup interfaces.NamesByRoles `json:"lineup"`
+	Id     string `json:"id"`
+	Team   string `json:"team"`
+	Lineup Lineup `json:"lineup"`
 }
 
 //easyjson:json

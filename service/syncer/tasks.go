@@ -2,7 +2,7 @@ package syncer
 
 import (
 	"mlbb_backend/core"
-	"mlbb_backend/core/interfaces/protobuf"
+	"mlbb_backend/core/dto/protobuf"
 	"mlbb_backend/service/db"
 )
 

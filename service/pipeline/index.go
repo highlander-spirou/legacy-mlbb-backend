@@ -5,8 +5,7 @@ import (
 	"errors"
 
 	"mlbb_backend/core"
-	"mlbb_backend/core/interfaces/ezjson"
-	"mlbb_backend/core/interfaces/protobuf"
+	"mlbb_backend/core/dto/protobuf"
 )
 
 type Manager struct {
@@ -96,48 +95,6 @@ func (m *Manager) GetMvpName() (string, bool) {
 	}
 
 	return m.pipeline.history.PostGame.Mvp, m.pipeline.history.PostGame.Mvp != ""
-}
-
-func (m *Manager) GetBanpickSync() (ezjson.BanpickSyncDTO, error) {
-	if m.pipeline == nil {
-		return ezjson.BanpickSyncDTO{}, errors.New("pipeline is not created")
-	}
-	return ezjson.BanpickSyncDTO{
-		Time:      m.pipeline.history.Clock,
-		Phase:     m.pipeline.history.Phase,
-		BanTurn:   m.pipeline.history.BanData.Turn,
-		Bans:      m.pipeline.history.BanData.Bans,
-		PickTurn:  m.pipeline.history.PickData.Turn,
-		TempPicks: m.pipeline.history.PickData.TempPicks,
-	}, nil
-}
-
-func (m *Manager) GetIngameSync() (ezjson.IngameSyncDTO, error) {
-	if m.pipeline == nil {
-		return ezjson.IngameSyncDTO{}, errors.New("pipeline is not created")
-	}
-	return ezjson.IngameSyncDTO{
-		Time:        m.pipeline.history.Clock,
-		Phase:       m.pipeline.history.Phase,
-		Runes:       m.pipeline.history.Runes,
-		PicksByName: m.pipeline.history.PicksByName,
-		TeamData: [2]ezjson.TeamData{
-			{
-				Score:    m.pipeline.history.TeamData[0].Score,
-				Tower:    m.pipeline.history.TeamData[0].Tower,
-				Lord:     m.pipeline.history.TeamData[0].Lord,
-				Tortoise: m.pipeline.history.TeamData[0].Tortoise,
-				Money:    m.pipeline.history.TeamData[0].Money,
-			},
-			{
-				Score:    m.pipeline.history.TeamData[1].Score,
-				Tower:    m.pipeline.history.TeamData[1].Tower,
-				Lord:     m.pipeline.history.TeamData[1].Lord,
-				Tortoise: m.pipeline.history.TeamData[1].Tortoise,
-				Money:    m.pipeline.history.TeamData[1].Money,
-			},
-		},
-	}, nil
 }
 
 func (m *Manager) GetBestOfData() ([]*protobuf.GameUpdateMessage_Bestof, error) {

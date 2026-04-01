@@ -13,8 +13,8 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"mlbb_backend/core/config"
-	"mlbb_backend/core/interfaces/ezjson"
-	"mlbb_backend/core/interfaces/protobuf"
+	"mlbb_backend/core/dto/cjson"
+	"mlbb_backend/core/dto/protobuf"
 	"mlbb_backend/core/request"
 	"mlbb_backend/service/db"
 )
@@ -62,7 +62,7 @@ func loadControlRouter(deps *deps) http.Handler {
 
 func (c *controlRouter) createSeries(w http.ResponseWriter, r *http.Request) {
 	defer r.Body.Close()
-	var dto ezjson.CreateSeriesDTO
+	var dto cjson.CreateSeriesDTO
 	if err := easyjson.UnmarshalFromReader(r.Body, &dto); err != nil {
 		log.Error().Err(err).Msg("failed to unmarshal request body")
 		writeJson(w, http.StatusBadRequest, err.Error())
@@ -95,7 +95,7 @@ func (c *controlRouter) deleteSeries(w http.ResponseWriter, r *http.Request) {
 
 func (c *controlRouter) createMatch(w http.ResponseWriter, r *http.Request) {
 	defer r.Body.Close()
-	var dto ezjson.CreateMatchDTO
+	var dto cjson.CreateMatchDTO
 	if err := easyjson.UnmarshalFromReader(r.Body, &dto); err != nil {
 		log.Error().Err(err).Msg("failed to unmarshal request body")
 		writeJson(w, http.StatusBadRequest, err.Error())
@@ -183,10 +183,10 @@ func (c *controlRouter) deletePipeline(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func getBattleList() (ezjson.BattleIdList, error) {
+func getBattleList() (cjson.BattleIdList, error) {
 	client := request.GetInstance()
 	cfg := config.GetConfig()
-	var data ezjson.BattleIdList
+	var data cjson.BattleIdList
 	resp, err := client.Get(
 		cfg.GameServerUrl+"/battlelist/judge", map[string]string{"judgeid": cfg.JudgeId}, context.Background(),
 	)
@@ -207,7 +207,7 @@ func getBattleList() (ezjson.BattleIdList, error) {
 
 func (c *controlRouter) saveLineUp(w http.ResponseWriter, r *http.Request) {
 	defer r.Body.Close()
-	var data ezjson.CreateLineupDTO
+	var data cjson.CreateLineupDTO
 
 	if err := easyjson.UnmarshalFromReader(r.Body, &data); err != nil {
 		log.Error().Err(err).Msg("failed to unmarshal request body")
@@ -446,19 +446,19 @@ func (c *controlRouter) getLastPick(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var data ezjson.PostResponse
+	var data cjson.PostResponse
 	if err = easyjson.Unmarshal(body, &data); err != nil {
 		writeJson(w, http.StatusBadRequest, "failed to unmarshal body")
 		return
 	}
 	blueTeamIndex := slices.IndexFunc(
-		data.Data.Camps, func(camp ezjson.PostCamp) bool {
+		data.Data.Camps, func(camp cjson.PostCamp) bool {
 			return camp.Campid == 1
 		},
 	)
 
 	redTeamIndex := slices.IndexFunc(
-		data.Data.Camps, func(camp ezjson.PostCamp) bool {
+		data.Data.Camps, func(camp cjson.PostCamp) bool {
 			return camp.Campid == 2
 		},
 	)
@@ -482,7 +482,7 @@ func (c *controlRouter) getLastPick(w http.ResponseWriter, r *http.Request) {
 
 func (c *controlRouter) changeLastPick(w http.ResponseWriter, r *http.Request) {
 	defer r.Body.Close()
-	var dto ezjson.ChangeLastPickDTO
+	var dto cjson.ChangeLastPickDTO
 	if err := easyjson.UnmarshalFromReader(r.Body, &dto); err != nil {
 		log.Error().Err(err).Msg("failed to unmarshal request body")
 		writeJson(w, http.StatusBadRequest, err.Error())

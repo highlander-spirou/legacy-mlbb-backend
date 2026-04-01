@@ -10,7 +10,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"mlbb_backend/core/config"
-	"mlbb_backend/core/interfaces/protobuf"
+	"mlbb_backend/core/dto/protobuf"
 	"mlbb_backend/core/request"
 )
 
