@@ -29,6 +29,7 @@ func loadControlRouter(deps *deps) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /create-series", control.createSeries)
 	mux.HandleFunc("POST /create-match", control.createMatch)
+	mux.HandleFunc("DELETE /delete-match", control.deleteMatch)
 	mux.HandleFunc("POST /create-pipeline", control.createPipeline)
 	mux.HandleFunc("GET /start-match", control.startMatch)
 	mux.HandleFunc("GET /interrupt-pipeline", control.interuptPipelines)
@@ -549,5 +550,13 @@ func (c *controlRouter) selectBestOf(w http.ResponseWriter, r *http.Request) {
 		return
 	} else {
 		c.deps.ws.Broadcast(msgByte)
+	}
+}
+
+func (c *controlRouter) deleteMatch(w http.ResponseWriter, r *http.Request) {
+	if err := db.GetDb().DeleteMatch(); err != nil {
+		log.Error().Err(err).Msg("failed to delete series")
+		writeJson(w, http.StatusInternalServerError, err.Error())
+		return
 	}
 }

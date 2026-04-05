@@ -418,3 +418,101 @@ ON CONFLICT (id) DO UPDATE SET best_ofs = excluded.best_ofs
 		},
 	)
 }
+
+func (db *Db) DeleteMatch() error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			if _, err := tx.Exec(`DELETE FROM current_match WHERE id IS NOT null`); err != nil {
+				return err
+			}
+			return nil
+		},
+	)
+}
+
+func (db *Db) UpdateBanPickRate(bans, picks []int) error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			stmt, err := tx.Prepare(
+				`
+INSERT INTO banpickstats(id, bans) VALUES (?, 1)
+ON CONFLICT(id) DO UPDATE SET bans = bans + 1
+`,
+			)
+			if err != nil {
+				return errors.Join(errors.New("error prepare insert ban statement"), err)
+			}
+			stmt1, err := tx.Prepare(
+				`
+INSERT INTO banpickstats(id, picks) VALUES (?, 1)
+ON CONFLICT(id) DO UPDATE SET picks = picks + 1
+`,
+			)
+			if err != nil {
+				return errors.Join(errors.New("error prepare insert pick statement"), err)
+			}
+
+			for _, ban := range bans {
+				if _, err := stmt.Exec(ban); err != nil {
+					log.Error().Err(err).Int("ban_id", ban).Msg("Failed to insert ban")
+					return errors.Join(errors.New("error executing ban statement"), err)
+				}
+			}
+
+			for _, pick := range picks {
+				if _, err := stmt1.Exec(pick); err != nil {
+					log.Error().Err(err).Int("pick_id", pick).Msg("Failed to insert pick")
+					return errors.Join(errors.New("error executing pick statement"), err)
+				}
+			}
+
+			return nil
+		},
+	)
+}
+
+func (db *Db) UpdateWinRate(wins []int) error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			stmt, err := tx.Prepare(
+				`
+INSERT INTO banpickstats(id, wins) VALUES (?, 1)
+ON CONFLICT(id) DO UPDATE SET wins = wins + 1
+`,
+			)
+			if err != nil {
+				return errors.Join(errors.New("error prepare insert win statement"), err)
+			}
+
+			for _, win := range wins {
+				if _, err := stmt.Exec(win); err != nil {
+					log.Error().Err(err).Int("win_id", win).Msg("Failed to insert win")
+					return errors.Join(errors.New("error executing wins statement"), err)
+				}
+			}
+
+			return nil
+		},
+	)
+}
+
+func (db *Db) UpdateWinTeam(index int) (int, int, error) {
+	var team1Wins, team2Wins int
+
+	err := db.WithTransaction(
+		func(tx *sql.Tx) error {
+			return tx.QueryRow(
+				`
+UPDATE current_series
+SET team_1_wins = team_1_wins +
+                  (team_1_name = (SELECT alias FROM current_match WHERE id = ?)),
+    team_2_wins = team_2_wins +
+                  (team_2_name = (SELECT alias FROM current_match WHERE id = ?))
+RETURNING team_1_wins, team_2_wins
+		`, index, index,
+			).Scan(&team1Wins, &team2Wins)
+		},
+	)
+
+	return team1Wins, team2Wins, err
+}

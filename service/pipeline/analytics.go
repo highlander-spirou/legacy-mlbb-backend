@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"fmt"
 	"slices"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"mlbb_backend/core/config"
 	"mlbb_backend/core/interfaces/ezjson"
 	"mlbb_backend/core/interfaces/protobuf"
+	"mlbb_backend/service/db"
 )
 
 func (p *pipeline) processData() {
@@ -31,7 +33,8 @@ func (p *pipeline) processData() {
 			}
 			var streamResponse ezjson.StreamResponse
 			if err := easyjson.Unmarshal(resp, &streamResponse); err != nil {
-				log.Fatal().Err(err).Str("body", string(resp)).Msg("error unmarshalling stream response")
+				log.Error().Err(err).Str("body", string(resp)).Msg("error unmarshalling stream response")
+				p.tracker.addError()
 				return
 			}
 			if !filterBrokenResponse(streamResponse) {
@@ -296,6 +299,18 @@ func (p *pipeline) handlePlay(data ezjson.StreamData) {
 	p.monitorTortoise(data)
 	p.monitorLord(data)
 	p.monitorKillSignal(data)
+	p.monitorChamp(camps)
+}
+
+func (p *pipeline) monitorChamp(camps CampArray) {
+	for _, campData := range camps {
+		for _, player := range campData.Players {
+			if _, ok := p.history.PicksByName[player.Name]; !ok {
+				fmt.Println(player.Name, "not found in pick by name")
+				p.history.changePicksByName(player.Name, player.PickChamp)
+			}
+		}
+	}
 }
 
 func (p *pipeline) monitorRune(camps CampArray) {
@@ -576,6 +591,26 @@ func (p *pipeline) processPostGame(data ezjson.PostData) {
 	} else {
 		p.ws.Broadcast(msgByte)
 	}
+
+	if err := db.GetDb().UpdateBanPickRate(data.Camps[0].BanList, data.Camps[0].PickList); err != nil {
+		log.Fatal().Err(err).Msg("compose pick rate failed")
+	}
+	if err := db.GetDb().UpdateBanPickRate(data.Camps[1].BanList, data.Camps[1].PickList); err != nil {
+		log.Fatal().Err(err).Msg("compose pick rate failed")
+	}
+
+	if err := db.GetDb().UpdateWinRate(data.Camps[data.Win-1].PickList); err != nil {
+		log.Fatal().Err(err).Msg("compose winrate failed")
+	}
+
+	fmt.Println("camp win", data.Win)
+
+	if teamOneWin, teamTwoWin, err := db.GetDb().UpdateWinTeam(data.Win); err != nil {
+		log.Error().Err(err).Msg("compose winteam failed")
+	} else {
+		fmt.Println("team one win", teamOneWin, "team two win", teamTwoWin)
+	}
+
 }
 
 func (p *pipeline) updateBestOf(data ezjson.PostPlayer) {
