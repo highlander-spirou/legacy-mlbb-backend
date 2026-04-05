@@ -38,15 +38,14 @@ type History struct {
 }
 
 type banData struct {
-	Turn           int        `json:"turn"`
-	Bans           [2][]int64 `json:"bans"`
-	currentBanName string
-	pickTurnRef    int
+	inTransient bool
+	Bans        [2][]int64 `json:"bans"`
+	CurrentSide int        `json:"currentSide"`
 }
 
 type pickData struct {
-	Turn      int        `json:"turn"`
-	TempPicks [2][]int64 `json:"tempPicks"`
+	TempPicks    [2][]int64 `json:"tempPicks"`
+	CurrentNames []string   `json:"currentNames"`
 }
 
 type postGame struct {
@@ -323,68 +322,92 @@ func convertItemToProto(data []int64) *protobuf.GameUpdateMessage_Items {
 	}
 }
 
+func (b *banData) updateBanSide(incoming int) bool {
+	if incoming != b.CurrentSide {
+		b.CurrentSide = incoming
+		return true
+	}
+	return false
+}
+
+func (b *banData) updateBanList(index int, incomming []int64) bool {
+	if !slices.Equal(b.Bans[index], incomming) {
+		b.Bans[index] = incomming
+		return true
+	}
+	return false
+}
+
+func (b *banData) toSnapshot() *protobuf.GameUpdateMessage_BanSnapshot {
+	return &protobuf.GameUpdateMessage_BanSnapshot{
+		Side:     int32(b.CurrentSide),
+		BlueBans: b.Bans[0],
+		RedBans:  b.Bans[1],
+	}
+}
+
 // TODO: sync the ban turn based on the number of bans each team has
-func (h *History) detectStartBan(banning string) bool {
-	if banning != h.BanData.currentBanName || h.BanData.pickTurnRef != h.PickData.Turn {
-		h.BanData.Turn++
-		h.BanData.currentBanName = banning
-		h.BanData.pickTurnRef = h.PickData.Turn
-		return true
-	}
-	return false
-}
-
-func (p *pickData) setTurn(incoming int) bool {
-	if incoming != p.Turn {
-		p.Turn = incoming
-		return true
-	}
-	return false
-}
-
-func (b *banData) setBanList(blue, red []int64) (int, []int64) {
-	isChanged := 0
-	var campChanged []int64
-
-	if !slices.Equal(b.Bans[0], blue) {
-		isChanged = 1
-		b.Bans[0] = blue
-		campChanged = b.Bans[0]
-	}
-
-	if !slices.Equal(b.Bans[1], red) {
-		isChanged = 2
-		b.Bans[1] = red
-		campChanged = b.Bans[1]
-	}
-
-	return isChanged, campChanged
-}
-
-func (p *pickData) setTempPicks(blue, red []int64) (bool, int, []int64) {
-	var campChanged int
-	var isChange = false
-	var changes []int64
-
-	blueDiffs := core.Diff(p.TempPicks[0], blue)
-	redDiffs := core.Diff(p.TempPicks[1], red)
-
-	if len(blueDiffs) != 0 {
-		p.TempPicks[0] = slices.Concat(p.TempPicks[0], blueDiffs)
-		isChange = true
-		campChanged = 1
-		changes = blueDiffs
-	}
-
-	if len(redDiffs) != 0 {
-		p.TempPicks[1] = slices.Concat(p.TempPicks[1], redDiffs)
-		isChange = true
-		campChanged = 2
-		changes = redDiffs
-	}
-
-	return isChange, campChanged, changes
-}
+//func (h *History) detectStartBan(banning string) bool {
+//	if banning != h.BanData.currentBanName || h.BanData.pickTurnRef != h.PickData.Turn {
+//		h.BanData.Turn++
+//		h.BanData.currentBanName = banning
+//		h.BanData.pickTurnRef = h.PickData.Turn
+//		return true
+//	}
+//	return false
+//}
+//
+//func (p *pickData) setTurn(incoming int) bool {
+//	if incoming != p.Turn {
+//		p.Turn = incoming
+//		return true
+//	}
+//	return false
+//}
+//
+//func (b *banData) setBanList(blue, red []int64) (int, []int64) {
+//	isChanged := 0
+//	var campChanged []int64
+//
+//	if !slices.Equal(b.Bans[0], blue) {
+//		isChanged = 1
+//		b.Bans[0] = blue
+//		campChanged = b.Bans[0]
+//	}
+//
+//	if !slices.Equal(b.Bans[1], red) {
+//		isChanged = 2
+//		b.Bans[1] = red
+//		campChanged = b.Bans[1]
+//	}
+//
+//	return isChanged, campChanged
+//}
+//
+//func (p *pickData) setTempPicks(blue, red []int64) (bool, int, []int64) {
+//	var campChanged int
+//	var isChange = false
+//	var changes []int64
+//
+//	blueDiffs := core.Diff(p.TempPicks[0], blue)
+//	redDiffs := core.Diff(p.TempPicks[1], red)
+//
+//	if len(blueDiffs) != 0 {
+//		p.TempPicks[0] = slices.Concat(p.TempPicks[0], blueDiffs)
+//		isChange = true
+//		campChanged = 1
+//		changes = blueDiffs
+//	}
+//
+//	if len(redDiffs) != 0 {
+//		p.TempPicks[1] = slices.Concat(p.TempPicks[1], redDiffs)
+//		isChange = true
+//		campChanged = 2
+//		changes = redDiffs
+//	}
+//
+//	return isChange, campChanged, changes
+//}
 
 func (h *History) updateTortoiseTimer(incoming int) bool {
 	if incoming < h.tortoiseTimer {

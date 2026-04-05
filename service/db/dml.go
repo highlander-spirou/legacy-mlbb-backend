@@ -491,6 +491,17 @@ ON CONFLICT (id) DO UPDATE SET best_ofs = excluded.best_ofs
 	)
 }
 
+func (db *Db) DeleteMatch() error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			if _, err := tx.Exec(`DELETE FROM current_match WHERE id IS NOT null`); err != nil {
+				return err
+			}
+			return nil
+		},
+	)
+}
+
 func (db *Db) UpdateBanPickRate(bans, picks []int) error {
 	return db.WithTransaction(
 		func(tx *sql.Tx) error {
@@ -566,9 +577,9 @@ func (db *Db) UpdateWinTeam(index int) (int, int, error) {
 				`
 UPDATE current_series
 SET team_1_wins = team_1_wins +
-			(team_1_name = (SELECT alias FROM current_match WHERE id = ?)),
-		team_2_wins = team_2_wins +
-			(team_2_name = (SELECT alias FROM current_match WHERE id = ?))
+                  (team_1_name = (SELECT alias FROM current_match WHERE id = ?)),
+    team_2_wins = team_2_wins +
+                  (team_2_name = (SELECT alias FROM current_match WHERE id = ?))
 RETURNING team_1_wins, team_2_wins
 		`, index, index,
 			).Scan(&team1Wins, &team2Wins)
@@ -576,15 +587,4 @@ RETURNING team_1_wins, team_2_wins
 	)
 
 	return team1Wins, team2Wins, err
-}
-
-func (db *Db) DeleteMatch() error {
-	return db.WithTransaction(
-		func(tx *sql.Tx) error {
-			if _, err := tx.Exec(`DELETE FROM current_match WHERE id IS NOT null`); err != nil {
-				return err
-			}
-			return nil
-		},
-	)
 }

@@ -155,15 +155,28 @@ SELECT
     cs.total,
     cs.team_1_wins,
     cs.team_2_wins,
-    t1.coach     AS team_1_coach,
-    t2.coach     AS team_2_coach,
-    t1.full_name AS team_1_full,
-    t2.full_name AS team_2_full
+
+    mc.team_1_coach,
+    mc.team_2_coach,
+
+    mc.team_1_full,
+    mc.team_2_full
+
 FROM current_series AS cs
-         LEFT JOIN team_info AS t1
-                   ON cs.team_1_name = t1.alias
-         LEFT JOIN team_info AS t2
-                   ON cs.team_2_name = t2.alias
+
+-- Unified source for coach + full_name
+LEFT JOIN (
+    SELECT
+        MAX(CASE WHEN cm.id = 1 THEN ti.coach END) AS team_1_coach,
+        MAX(CASE WHEN cm.id = 2 THEN ti.coach END) AS team_2_coach,
+
+        MAX(CASE WHEN cm.id = 1 THEN ti.full_name END) AS team_1_full,
+        MAX(CASE WHEN cm.id = 2 THEN ti.full_name END) AS team_2_full
+
+    FROM current_match cm
+    LEFT JOIN team_info ti
+        ON cm.alias = ti.alias
+) mc ON 1 = 1;
 `,
 	).Scan(
 		&data.Total, &data.TeamOneWins, &data.TeamTwoWins, &teamOneCoach, &teamTwoCoach,

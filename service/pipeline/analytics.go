@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"fmt"
 	"slices"
 	"time"
 
@@ -32,7 +33,8 @@ func (p *pipeline) processData() {
 			}
 			var streamResponse cjson.StreamResponse
 			if err := easyjson.Unmarshal(resp, &streamResponse); err != nil {
-				log.Fatal().Err(err).Str("body", string(resp)).Msg("error unmarshalling stream response")
+				log.Error().Err(err).Str("body", string(resp)).Msg("error unmarshalling stream response")
+				p.tracker.addError()
 				return
 			}
 			if !filterBrokenResponse(streamResponse) {
@@ -52,13 +54,12 @@ func (p *pipeline) processData() {
 			switch streamResponse.Data.State {
 			case "ban":
 				camps := extractTeamStruct(streamResponse.Data)
-				p.doStartBan(camps)
-				p.doWhenBan(camps)
+				p.monitorBanSide(camps)
+				p.monitorBanList(camps)
 				p.history.Clock = streamResponse.Data.StateTime
 			case "pick":
 				camps := extractTeamStruct(streamResponse.Data)
-				p.doStartPick(camps)
-				p.doWhenPick(camps)
+				p.resetBanName(camps)
 				p.history.Clock = streamResponse.Data.StateTime
 			case "adjust":
 				p.handleAdjust(streamResponse.Data)
@@ -128,125 +129,172 @@ func extractTeamStruct(item cjson.StreamData) CampArray {
 	return camps
 }
 
-func (p *pipeline) doStartBan(camps CampArray) {
-	players := slices.Concat(camps[0].Players, camps[1].Players)
+func (p *pipeline) monitorBanSide(camps CampArray) {
+	side := 0
 
-	banIdx := slices.IndexFunc(
-		players, func(x cjson.Player) bool {
-			return x.Banning
-		},
-	)
+	for i, campData := range camps {
+		banIdx := slices.IndexFunc(
+			campData.Players, func(x cjson.Player) bool {
+				return x.Banning
+			},
+		)
 
-	if banIdx == -1 {
-		return
-	}
-
-	isStartBan := p.history.detectStartBan(players[banIdx].Name)
-
-	if isStartBan {
-		msgByte, err := protobuf.ComposeStartBanMessage(p.history.BanData.Turn)
-		if err != nil {
-			log.Fatal().Err(err).Msg("compose ban failed")
+		if banIdx >= 0 {
+			side = i + 1
 		}
-		p.ws.DirectGroup("stream", msgByte)
 	}
-}
 
-func (p *pipeline) doWhenBan(camps CampArray) {
-	isChanged, campChanged := p.history.BanData.setBanList(camps[0].BanList, camps[1].BanList)
-	if isChanged > 0 {
-		msgBytes, err := protobuf.ComposeOnBanMessage(isChanged, campChanged)
-		if err != nil {
-			log.Fatal().Err(err).Msg("compose ban failed")
-		}
-		p.ws.DirectGroup("stream", msgBytes)
-	}
-}
-
-func glowMapDecider(side int, currentLength int) int {
-	if side == 1 {
-		if currentLength < 1 {
-			return 1
-		} else if currentLength < 3 {
-			return 3
+	if p.history.BanData.updateBanSide(side) {
+		if msgByte, err := protobuf.ComposeBanSnapshot(p.history.BanData.toSnapshot()); err != nil {
+			log.Fatal().Err(err).Msg("error composing ban snapshot")
 		} else {
-			return 6
+			p.ws.DirectGroup("stream", msgByte)
 		}
-	}
-
-	if side == 2 {
-		if currentLength < 2 {
-			return 2
-		} else if currentLength == 2 {
-			return 4
-		} else if currentLength == 3 {
-			return 5
-		} else if currentLength == 4 {
-			return 7
-		}
-	}
-
-	return 0
-}
-
-func (p *pipeline) doStartPick(camps CampArray) {
-	predicate := func(item cjson.Player) bool {
-		return item.Picking
-	}
-
-	bluePicks := core.Filter(camps[0].Players, predicate)
-	redPicks := core.Filter(camps[1].Players, predicate)
-
-	reducer := func(acc int, cur cjson.Player) int {
-		if cur.PickChamp != 0 {
-			acc++
-		}
-		return acc
-	}
-
-	var side int
-	var pickLength int
-	if len(bluePicks) == 0 && len(redPicks) == 0 {
-		return
-	} else if len(bluePicks) > 0 {
-		side = 1
-		pickLength = core.Reduce(camps[0].Players, reducer, 0)
-	} else if len(redPicks) > 0 {
-		side = 2
-		pickLength = core.Reduce(camps[1].Players, reducer, 0)
-	}
-	turn := glowMapDecider(side, pickLength)
-	isPickStart := p.history.PickData.setTurn(turn)
-	if isPickStart {
-		msgByte, err := protobuf.ComposeStartPickMessage(p.history.PickData.Turn)
-		if err != nil {
-			log.Fatal().Err(err).Msg("compose pick failed")
-		}
-		p.ws.DirectGroup("stream", msgByte)
 	}
 }
 
-func (p *pipeline) doWhenPick(camps CampArray) {
-	reducer := func(acc []int64, cur cjson.Player) []int64 {
-		if cur.PickChamp != 0 {
-			acc = append(acc, cur.PickChamp)
-			return acc
+func (p *pipeline) monitorBanList(camps CampArray) {
+	for i, campData := range camps {
+		if p.history.BanData.updateBanList(i, campData.BanList) {
+			if msgByte, err := protobuf.ComposeBanSnapshot(p.history.BanData.toSnapshot()); err != nil {
+				log.Fatal().Err(err).Msg("error composing ban snapshot")
+			} else {
+				p.ws.DirectGroup("stream", msgByte)
+			}
 		}
-		return acc
-	}
-
-	incomingBluePicks := core.Reduce(camps[0].Players, reducer, []int64{})
-	incomingRedPicks := core.Reduce(camps[1].Players, reducer, []int64{})
-
-	isChanged, side, changes := p.history.PickData.setTempPicks(incomingBluePicks, incomingRedPicks)
-	if isChanged {
-		msgByte, err := protobuf.ComposeOnPickMessage(side, changes)
-		if err != nil {
-			log.Fatal().Err(err).Msg("compose pick failed")
-		}
-		p.ws.DirectGroup("stream", msgByte)
 	}
 }
+
+// resetBanName resets current ban name on pick phase, ensure ban turn increments on next phase
+func (p *pipeline) resetBanName(camps CampArray) {
+	if p.history.BanData.updateBanSide(0) {
+		if msgByte, err := protobuf.ComposeBanSnapshot(p.history.BanData.toSnapshot()); err != nil {
+			log.Fatal().Err(err).Msg("error composing ban snapshot")
+		} else {
+			p.ws.DirectGroup("stream", msgByte)
+		}
+	}
+}
+
+//func (p *pipeline) doStartBan(camps CampArray) {
+//	players := slices.Concat(camps[0].Players, camps[1].Players)
+//
+//	banIdx := slices.IndexFunc(
+//		players, func(x cjson.Player) bool {
+//			return x.Banning
+//		},
+//	)
+//
+//	if banIdx == -1 {
+//		return
+//	}
+//
+//	isStartBan := p.history.detectStartBan(players[banIdx].Name)
+//
+//	if isStartBan {
+//		msgByte, err := protobuf.ComposeStartBanMessage(p.history.BanData.Turn)
+//		if err != nil {
+//			log.Fatal().Err(err).Msg("compose ban failed")
+//		}
+//		p.ws.DirectGroup("stream", msgByte)
+//	}
+//}
+
+//func (p *pipeline) doWhenBan(camps CampArray) {
+//	isChanged, campChanged := p.history.BanData.setBanList(camps[0].BanList, camps[1].BanList)
+//	if isChanged > 0 {
+//		msgBytes, err := protobuf.ComposeOnBanMessage(isChanged, campChanged)
+//		if err != nil {
+//			log.Fatal().Err(err).Msg("compose ban failed")
+//		}
+//		p.ws.DirectGroup("stream", msgBytes)
+//	}
+//}
+//
+//func glowMapDecider(side int, currentLength int) int {
+//	if side == 1 {
+//		if currentLength < 1 {
+//			return 1
+//		} else if currentLength < 3 {
+//			return 3
+//		} else {
+//			return 6
+//		}
+//	}
+//
+//	if side == 2 {
+//		if currentLength < 2 {
+//			return 2
+//		} else if currentLength == 2 {
+//			return 4
+//		} else if currentLength == 3 {
+//			return 5
+//		} else if currentLength == 4 {
+//			return 7
+//		}
+//	}
+//
+//	return 0
+//}
+//
+//func (p *pipeline) doStartPick(camps CampArray) {
+//	predicate := func(item cjson.Player) bool {
+//		return item.Picking
+//	}
+//
+//	bluePicks := core.Filter(camps[0].Players, predicate)
+//	redPicks := core.Filter(camps[1].Players, predicate)
+//
+//	reducer := func(acc int, cur cjson.Player) int {
+//		if cur.PickChamp != 0 {
+//			acc++
+//		}
+//		return acc
+//	}
+//
+//	var side int
+//	var pickLength int
+//	if len(bluePicks) == 0 && len(redPicks) == 0 {
+//		return
+//	} else if len(bluePicks) > 0 {
+//		side = 1
+//		pickLength = core.Reduce(camps[0].Players, reducer, 0)
+//	} else if len(redPicks) > 0 {
+//		side = 2
+//		pickLength = core.Reduce(camps[1].Players, reducer, 0)
+//	}
+//	turn := glowMapDecider(side, pickLength)
+//	isPickStart := p.history.PickData.setTurn(turn)
+//	if isPickStart {
+//		msgByte, err := protobuf.ComposeStartPickMessage(p.history.PickData.Turn)
+//		if err != nil {
+//			log.Fatal().Err(err).Msg("compose pick failed")
+//		}
+//		p.ws.DirectGroup("stream", msgByte)
+//	}
+//}
+//
+//func (p *pipeline) doWhenPick(camps CampArray) {
+//	reducer := func(acc []int64, cur cjson.Player) []int64 {
+//		if cur.PickChamp != 0 {
+//			acc = append(acc, cur.PickChamp)
+//			return acc
+//		}
+//		return acc
+//	}
+//
+//	incomingBluePicks := core.Reduce(camps[0].Players, reducer, []int64{})
+//	incomingRedPicks := core.Reduce(camps[1].Players, reducer, []int64{})
+//
+//	isChanged, side, changes := p.history.PickData.setTempPicks(incomingBluePicks, incomingRedPicks)
+//	if isChanged {
+//		msgByte, err := protobuf.ComposeOnPickMessage(side, changes)
+//		if err != nil {
+//			log.Fatal().Err(err).Msg("compose pick failed")
+//		}
+//		p.ws.DirectGroup("stream", msgByte)
+//	}
+//}
 
 func (p *pipeline) handleAdjust(data cjson.StreamData) {
 	reducer := func(acc map[string]int64, cur cjson.Player) map[string]int64 {
@@ -281,6 +329,18 @@ func (p *pipeline) handlePlay(data cjson.StreamData) {
 	p.monitorTortoise(data)
 	p.monitorLord(data)
 	p.monitorKillSignal(data)
+	p.monitorChamp(camps)
+}
+
+func (p *pipeline) monitorChamp(camps CampArray) {
+	for _, campData := range camps {
+		for _, player := range campData.Players {
+			if _, ok := p.history.PicksByName[player.Name]; !ok {
+				fmt.Println(player.Name, "not found in pick by name")
+				p.history.changePicksByName(player.Name, player.PickChamp)
+			}
+		}
+	}
 }
 
 func (p *pipeline) monitorRune(camps CampArray) {

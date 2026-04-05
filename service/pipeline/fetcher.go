@@ -43,6 +43,8 @@ func (p *pipeline) fetcher() {
 				if errors.Is(err, context.Canceled) {
 					log.Debug().Msg("fetcher goroutine is closing due to context canceled")
 					return
+				} else {
+					log.Error().Err(err).Msg("error fetching data")
 				}
 				p.tracker.addError()
 			}

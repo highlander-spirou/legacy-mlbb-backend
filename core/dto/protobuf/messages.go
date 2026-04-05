@@ -195,34 +195,10 @@ func ComposeStateChangeMessage(state string) ([]byte, error) {
 	)
 }
 
-func ComposeStartBanMessage(turn int) ([]byte, error) {
+func ComposeBanSnapshot(snapshot *GameUpdateMessage_BanSnapshot) ([]byte, error) {
 	return gameUpdateFactory(
-		GameUpdateMessage_START_BAN, &GameUpdateMessage_StartBan_{
-			StartBan: &GameUpdateMessage_StartBan{Turn: int32(turn)},
-		},
-	)
-}
-
-func ComposeOnBanMessage(side int, ids []int64) ([]byte, error) {
-	return gameUpdateFactory(
-		GameUpdateMessage_ON_BAN, &GameUpdateMessage_OnBan_{
-			OnBan: &GameUpdateMessage_OnBan{Side: int32(side), Ids: ids},
-		},
-	)
-}
-
-func ComposeStartPickMessage(turn int) ([]byte, error) {
-	return gameUpdateFactory(
-		GameUpdateMessage_START_PICK, &GameUpdateMessage_StartPick_{
-			StartPick: &GameUpdateMessage_StartPick{Turn: int32(turn)},
-		},
-	)
-}
-
-func ComposeOnPickMessage(side int, ids []int64) ([]byte, error) {
-	return gameUpdateFactory(
-		GameUpdateMessage_ON_PICK, &GameUpdateMessage_OnPick_{
-			OnPick: &GameUpdateMessage_OnPick{Side: int32(side), Ids: ids},
+		GameUpdateMessage_BAN_SNAPSHOT, &GameUpdateMessage_BanSnapshot_{
+			BanSnapshot: snapshot,
 		},
 	)
 }
