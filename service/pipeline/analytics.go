@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"time"
@@ -37,10 +38,12 @@ func (p *pipeline) processData() {
 				p.tracker.addError()
 				return
 			}
+
 			if !filterBrokenResponse(streamResponse) {
 				p.tracker.addError()
 				continue
 			}
+			p.setMapType(streamResponse.Data.MapType)
 			if p.filterPaused(streamResponse.Data) {
 				continue
 			}
@@ -86,6 +89,19 @@ func filterBrokenResponse(data ezjson.StreamResponse) bool {
 		log.Error().Str("scope", "filterBrokenResponse").Msg(data.Message)
 	}
 	return status
+}
+
+func (p *pipeline) setMapType(data int32) {
+	if !p.history.MapType.isSet {
+		p.history.MapType.MapType = data
+		p.history.MapType.isSet = true
+		// TODO: dispatch data
+		msgByte, err := json.Marshal(&p.history.MapType)
+		if err != nil {
+			log.Fatal().Err(err).Msg("error marshalling map type")
+		}
+		p.ws.DirectGroup("stream", msgByte)
+	}
 }
 
 func (p *pipeline) filterPaused(data ezjson.StreamData) bool {

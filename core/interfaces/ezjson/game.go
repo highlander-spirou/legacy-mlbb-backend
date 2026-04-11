@@ -16,6 +16,8 @@ type StreamData struct {
 	TortoiseLeftTime int          `json:"tortoise_left_time"`
 	LordLeftTime     int          `json:"lord_left_time"`
 	Events           []IncreEvent `json:"incre_event_list"`
+	MapType          int32        `json:"play_mode_id"`
+	GamePatch        string       `json:"game_patch"`
 }
 
 type Camp struct {

@@ -28,6 +28,7 @@ type History struct {
 	PostGame           *postGame                 `json:"post_game"`
 	Clock              int                       `json:"clock"`
 	IsPause            bool                      `json:"is_pause"`
+	MapType            MapType                   `json:"map_type"`
 	bestOf             map[BestOfEnum]bestOfValue
 	isRuneSet          map[string]struct{}
 	tortoiseTimer      int
@@ -35,6 +36,11 @@ type History struct {
 	eventLength        int
 	swapStartTimeStamp time.Time
 	namesOrderedByRow  [2][]string
+}
+
+type MapType struct {
+	MapType int32 `json:"map_type"`
+	isSet   bool
 }
 
 type banData struct {
