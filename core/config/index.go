@@ -23,6 +23,7 @@ type Config struct {
 	GameServerUrl          string
 	JudgeId                string
 	NetworkTimeout         int
+	MinIntervalMs          float64
 	MaxIntervalMs          float64
 	BossSpawnPanelPosition string
 	BossKillPanelPosition  string
@@ -147,6 +148,18 @@ func loadConfig() *Config {
 			log.Fatal().Msgf("invalid MAX_INTERVAL_MS: %v", err)
 		}
 		cfg.MaxIntervalMs = value
+	}
+
+	minInterval := os.Getenv("MIN_INTERVAL_MS")
+	if minInterval == "" {
+		log.Debug().Msg("MIN_INTERVAL_MS not set, use default 50ms")
+		cfg.MinIntervalMs = 50.0
+	} else {
+		value, err := strconv.ParseFloat(minInterval, 64)
+		if err != nil {
+			log.Fatal().Msgf("invalid MIN_INTERVAL_MS: %v", err)
+		}
+		cfg.MinIntervalMs = value
 	}
 
 	if cfg.Port == "" {

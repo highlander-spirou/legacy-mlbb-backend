@@ -151,32 +151,33 @@ func (db *Db) QuerySeriesDetails() (*protobuf.SyncMessage_SeriesDetails, error) 
 	var teamTwoCoach sql.NullString
 	if err := db.db.QueryRow(
 		`
-SELECT
-    cs.total,
-    cs.team_1_wins,
-    cs.team_2_wins,
+WITH team_map AS (SELECT team_1_name AS alias,
+                         team_1_wins AS wins
+                  FROM current_series
+                  UNION ALL
+                  SELECT team_2_name AS alias,
+                         team_2_wins AS wins
+                  FROM current_series)
 
-    mc.team_1_coach,
-    mc.team_2_coach,
+SELECT cs.total,
 
-    mc.team_1_full,
-    mc.team_2_full
+       t1.wins,
+       t2.wins,
 
-FROM current_series AS cs
+       ti1.coach,
+       ti2.coach,
 
--- Unified source for coach + full_name
-LEFT JOIN (
-    SELECT
-        MAX(CASE WHEN cm.id = 1 THEN ti.coach END) AS team_1_coach,
-        MAX(CASE WHEN cm.id = 2 THEN ti.coach END) AS team_2_coach,
+       ti1.full_name,
+       ti2.full_name
 
-        MAX(CASE WHEN cm.id = 1 THEN ti.full_name END) AS team_1_full,
-        MAX(CASE WHEN cm.id = 2 THEN ti.full_name END) AS team_2_full
+FROM current_series cs
+       LEFT JOIN current_match cm1 ON cm1.id = 1
+       LEFT JOIN team_map t1 ON t1.alias = cm1.alias
+       LEFT JOIN team_info ti1 ON ti1.alias = cm1.alias
 
-    FROM current_match cm
-    LEFT JOIN team_info ti
-        ON cm.alias = ti.alias
-) mc ON 1 = 1;
+       LEFT JOIN current_match cm2 ON cm2.id = 2
+       LEFT JOIN team_map t2 ON t2.alias = cm2.alias
+       LEFT JOIN team_info ti2 ON ti2.alias = cm2.alias
 `,
 	).Scan(
 		&data.Total, &data.TeamOneWins, &data.TeamTwoWins, &teamOneCoach, &teamTwoCoach,
