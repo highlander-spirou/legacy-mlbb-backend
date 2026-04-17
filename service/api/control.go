@@ -47,8 +47,11 @@ func loadControlRouter(deps *deps) http.Handler {
 	mux.HandleFunc("POST /change-page", control.changePage)
 	mux.HandleFunc("POST /change-bottom-panel", control.changeBottomPanel)
 	mux.HandleFunc("POST /change-side-panel", control.changeSidePanel)
+	mux.HandleFunc("POST /change-combat-dmg", control.changeCombatDmg)
 	mux.HandleFunc("POST /change-show-banpick", control.changeShowBanpick)
 	mux.HandleFunc("POST /change-last-pick", control.changeLastPick)
+	mux.HandleFunc("POST /change-last-pick-id", control.changeLastPickId)
+
 	mux.HandleFunc("POST /select-bestof", control.selectBestOf)
 
 	mux.HandleFunc("POST /update-position", control.updatePosition)
@@ -255,7 +258,11 @@ func (c *controlRouter) getTeamNames(w http.ResponseWriter, r *http.Request) {
 		writeJson(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJson(w, http.StatusOK, data)
+
+	if err := json.NewEncoder(w).Encode(data); err != nil {
+		writeJson(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 }
 
 func (c *controlRouter) changePage(w http.ResponseWriter, r *http.Request) {
@@ -417,20 +424,25 @@ func (c *controlRouter) changeMatchupPanel(w http.ResponseWriter, r *http.Reques
 }
 
 func (c *controlRouter) getLastPick(w http.ResponseWriter, r *http.Request) {
+
+	battleid, _ := db.GetDb().GetLastpickId()
+
+	if battleid == "" {
+		battleidList, err := getBattleList()
+		if err != nil {
+			log.Error().Err(err).Msg("failed to get battle list")
+			writeJson(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		battleid = battleidList.Result[1].Battleid
+	}
+
 	url := config.GetConfig().GameServerUrl + "/postdata"
 	client := request.GetInstance()
 
-	// TODO: allow get last pick based on custom id
-	battleidlist, err := getBattleList()
-
-	if err != nil {
-		writeJson(w, http.StatusBadRequest, "failed to get battlelist")
-		return
-	}
-
 	resp, err := client.Get(
 		url, map[string]string{
-			"battleid": battleidlist.Result[1].Battleid,
+			"battleid": battleid,
 		},
 		context.Background(),
 	)
@@ -501,6 +513,14 @@ func (c *controlRouter) changeLastPick(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.deps.ws.Broadcast(msgByte)
+}
+
+func (c *controlRouter) changeLastPickId(w http.ResponseWriter, r *http.Request) {
+	battleid := r.URL.Query().Get("battleid")
+	if err := db.GetDb().UpdateLastPickId(battleid); err != nil {
+		writeJson(w, http.StatusBadRequest, err.Error())
+		return
+	}
 }
 
 func (c *controlRouter) updatePosition(w http.ResponseWriter, r *http.Request) {
@@ -585,5 +605,31 @@ func (c *controlRouter) deleteMatch(w http.ResponseWriter, r *http.Request) {
 	if err := db.GetDb().DeleteMatch(); err != nil {
 		writeJson(w, http.StatusBadRequest, err.Error())
 		return
+	}
+}
+
+func (c *controlRouter) changeCombatDmg(w http.ResponseWriter, r *http.Request) {
+	defer r.Body.Close()
+
+	payload := struct {
+		Show bool `json:"show"`
+	}{}
+
+	if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+		writeJson(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	if err := db.GetDb().UpdateCombatDmg(payload.Show); err != nil {
+		log.Error().Err(err).Msg("Failed to update combat dmg")
+		writeJson(w, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	if msgByte, err := protobuf.ComposeCombatDmgMessage(payload.Show); err != nil {
+		writeJson(w, http.StatusBadRequest, err.Error())
+		return
+	} else {
+		c.deps.ws.Broadcast(msgByte)
 	}
 }

@@ -36,6 +36,16 @@ func SyncSidePanel() SyncTask {
 	}
 }
 
+func SyncCombatDmg() SyncTask {
+	return func() ([]byte, error) {
+		state, err := db.GetDb().GetCombatDmg()
+		if err != nil {
+			return nil, err
+		}
+		return protobuf.ComposeCombatDmgMessage(state)
+	}
+}
+
 func SyncPause(p core.Pipeline) SyncTask {
 	return func() ([]byte, error) {
 		return protobuf.ComposePauseGameMessage(p.GetPauseStatus())

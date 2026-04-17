@@ -32,6 +32,7 @@ const (
 	GameUpdateMessage_STATE_CHANGE GameUpdateMessage_Enum = 5
 	GameUpdateMessage_BOSS_KILL    GameUpdateMessage_Enum = 6
 	GameUpdateMessage_BEST_OF      GameUpdateMessage_Enum = 7
+	GameUpdateMessage_MAP_TYPE     GameUpdateMessage_Enum = 8
 )
 
 // Enum value maps for GameUpdateMessage_Enum.
@@ -45,6 +46,7 @@ var (
 		5: "STATE_CHANGE",
 		6: "BOSS_KILL",
 		7: "BEST_OF",
+		8: "MAP_TYPE",
 	}
 	GameUpdateMessage_Enum_value = map[string]int32{
 		"BAN_SNAPSHOT": 0,
@@ -55,6 +57,7 @@ var (
 		"STATE_CHANGE": 5,
 		"BOSS_KILL":    6,
 		"BEST_OF":      7,
+		"MAP_TYPE":     8,
 	}
 )
 
@@ -149,7 +152,7 @@ func (x GameUpdateMessage_PlayerUpdate_UpdateEnum) Number() protoreflect.EnumNum
 
 // Deprecated: Use GameUpdateMessage_PlayerUpdate_UpdateEnum.Descriptor instead.
 func (GameUpdateMessage_PlayerUpdate_UpdateEnum) EnumDescriptor() ([]byte, []int) {
-	return file_game_update_proto_rawDescGZIP(), []int{0, 3, 0}
+	return file_game_update_proto_rawDescGZIP(), []int{0, 4, 0}
 }
 
 type GameUpdateMessage_TeamDataChange_DataField int32
@@ -213,7 +216,7 @@ func (x GameUpdateMessage_TeamDataChange_DataField) Number() protoreflect.EnumNu
 
 // Deprecated: Use GameUpdateMessage_TeamDataChange_DataField.Descriptor instead.
 func (GameUpdateMessage_TeamDataChange_DataField) EnumDescriptor() ([]byte, []int) {
-	return file_game_update_proto_rawDescGZIP(), []int{0, 4, 0}
+	return file_game_update_proto_rawDescGZIP(), []int{0, 5, 0}
 }
 
 type GameUpdateMessage_Bestof_Enum int32
@@ -274,7 +277,7 @@ func (x GameUpdateMessage_Bestof_Enum) Number() protoreflect.EnumNumber {
 
 // Deprecated: Use GameUpdateMessage_Bestof_Enum.Descriptor instead.
 func (GameUpdateMessage_Bestof_Enum) EnumDescriptor() ([]byte, []int) {
-	return file_game_update_proto_rawDescGZIP(), []int{0, 11, 0}
+	return file_game_update_proto_rawDescGZIP(), []int{0, 12, 0}
 }
 
 type GameUpdateMessage struct {
@@ -290,6 +293,7 @@ type GameUpdateMessage struct {
 	//	*GameUpdateMessage_StateChange_
 	//	*GameUpdateMessage_KillBoss_
 	//	*GameUpdateMessage_Bestof_
+	//	*GameUpdateMessage_MapType_
 	Payload       isGameUpdateMessage_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -411,6 +415,15 @@ func (x *GameUpdateMessage) GetBestof() *GameUpdateMessage_UpdateBestof {
 	return nil
 }
 
+func (x *GameUpdateMessage) GetMapType() *GameUpdateMessage_MapType {
+	if x != nil {
+		if x, ok := x.Payload.(*GameUpdateMessage_MapType_); ok {
+			return x.MapType
+		}
+	}
+	return nil
+}
+
 type isGameUpdateMessage_Payload interface {
 	isGameUpdateMessage_Payload()
 }
@@ -447,6 +460,10 @@ type GameUpdateMessage_Bestof_ struct {
 	Bestof *GameUpdateMessage_UpdateBestof `protobuf:"bytes,9,opt,name=bestof,proto3,oneof"`
 }
 
+type GameUpdateMessage_MapType_ struct {
+	MapType *GameUpdateMessage_MapType `protobuf:"bytes,10,opt,name=map_type,json=mapType,proto3,oneof"`
+}
+
 func (*GameUpdateMessage_BanSnapshot_) isGameUpdateMessage_Payload() {}
 
 func (*GameUpdateMessage_RuneMap_) isGameUpdateMessage_Payload() {}
@@ -463,6 +480,60 @@ func (*GameUpdateMessage_KillBoss_) isGameUpdateMessage_Payload() {}
 
 func (*GameUpdateMessage_Bestof_) isGameUpdateMessage_Payload() {}
 
+func (*GameUpdateMessage_MapType_) isGameUpdateMessage_Payload() {}
+
+type GameUpdateMessage_MapType struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Type          int32                  `protobuf:"varint,1,opt,name=type,proto3" json:"type,omitempty"`
+	Patch         string                 `protobuf:"bytes,2,opt,name=patch,proto3" json:"patch,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GameUpdateMessage_MapType) Reset() {
+	*x = GameUpdateMessage_MapType{}
+	mi := &file_game_update_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GameUpdateMessage_MapType) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GameUpdateMessage_MapType) ProtoMessage() {}
+
+func (x *GameUpdateMessage_MapType) ProtoReflect() protoreflect.Message {
+	mi := &file_game_update_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GameUpdateMessage_MapType.ProtoReflect.Descriptor instead.
+func (*GameUpdateMessage_MapType) Descriptor() ([]byte, []int) {
+	return file_game_update_proto_rawDescGZIP(), []int{0, 0}
+}
+
+func (x *GameUpdateMessage_MapType) GetType() int32 {
+	if x != nil {
+		return x.Type
+	}
+	return 0
+}
+
+func (x *GameUpdateMessage_MapType) GetPatch() string {
+	if x != nil {
+		return x.Patch
+	}
+	return ""
+}
+
 type GameUpdateMessage_BanSnapshot struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Side          int32                  `protobuf:"varint,1,opt,name=side,proto3" json:"side,omitempty"`
@@ -474,7 +545,7 @@ type GameUpdateMessage_BanSnapshot struct {
 
 func (x *GameUpdateMessage_BanSnapshot) Reset() {
 	*x = GameUpdateMessage_BanSnapshot{}
-	mi := &file_game_update_proto_msgTypes[1]
+	mi := &file_game_update_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -486,7 +557,7 @@ func (x *GameUpdateMessage_BanSnapshot) String() string {
 func (*GameUpdateMessage_BanSnapshot) ProtoMessage() {}
 
 func (x *GameUpdateMessage_BanSnapshot) ProtoReflect() protoreflect.Message {
-	mi := &file_game_update_proto_msgTypes[1]
+	mi := &file_game_update_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -499,7 +570,7 @@ func (x *GameUpdateMessage_BanSnapshot) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GameUpdateMessage_BanSnapshot.ProtoReflect.Descriptor instead.
 func (*GameUpdateMessage_BanSnapshot) Descriptor() ([]byte, []int) {
-	return file_game_update_proto_rawDescGZIP(), []int{0, 0}
+	return file_game_update_proto_rawDescGZIP(), []int{0, 1}
 }
 
 func (x *GameUpdateMessage_BanSnapshot) GetSide() int32 {
@@ -538,7 +609,7 @@ type GameUpdateMessage_GoldMap struct {
 
 func (x *GameUpdateMessage_GoldMap) Reset() {
 	*x = GameUpdateMessage_GoldMap{}
-	mi := &file_game_update_proto_msgTypes[2]
+	mi := &file_game_update_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -550,7 +621,7 @@ func (x *GameUpdateMessage_GoldMap) String() string {
 func (*GameUpdateMessage_GoldMap) ProtoMessage() {}
 
 func (x *GameUpdateMessage_GoldMap) ProtoReflect() protoreflect.Message {
-	mi := &file_game_update_proto_msgTypes[2]
+	mi := &file_game_update_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -563,7 +634,7 @@ func (x *GameUpdateMessage_GoldMap) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GameUpdateMessage_GoldMap.ProtoReflect.Descriptor instead.
 func (*GameUpdateMessage_GoldMap) Descriptor() ([]byte, []int) {
-	return file_game_update_proto_rawDescGZIP(), []int{0, 1}
+	return file_game_update_proto_rawDescGZIP(), []int{0, 2}
 }
 
 func (x *GameUpdateMessage_GoldMap) GetMinion() int64 {
@@ -624,7 +695,7 @@ type GameUpdateMessage_Items struct {
 
 func (x *GameUpdateMessage_Items) Reset() {
 	*x = GameUpdateMessage_Items{}
-	mi := &file_game_update_proto_msgTypes[3]
+	mi := &file_game_update_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -636,7 +707,7 @@ func (x *GameUpdateMessage_Items) String() string {
 func (*GameUpdateMessage_Items) ProtoMessage() {}
 
 func (x *GameUpdateMessage_Items) ProtoReflect() protoreflect.Message {
-	mi := &file_game_update_proto_msgTypes[3]
+	mi := &file_game_update_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -649,7 +720,7 @@ func (x *GameUpdateMessage_Items) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GameUpdateMessage_Items.ProtoReflect.Descriptor instead.
 func (*GameUpdateMessage_Items) Descriptor() ([]byte, []int) {
-	return file_game_update_proto_rawDescGZIP(), []int{0, 2}
+	return file_game_update_proto_rawDescGZIP(), []int{0, 3}
 }
 
 func (x *GameUpdateMessage_Items) GetItems() []int64 {
@@ -681,7 +752,7 @@ type GameUpdateMessage_PlayerUpdate struct {
 
 func (x *GameUpdateMessage_PlayerUpdate) Reset() {
 	*x = GameUpdateMessage_PlayerUpdate{}
-	mi := &file_game_update_proto_msgTypes[4]
+	mi := &file_game_update_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -693,7 +764,7 @@ func (x *GameUpdateMessage_PlayerUpdate) String() string {
 func (*GameUpdateMessage_PlayerUpdate) ProtoMessage() {}
 
 func (x *GameUpdateMessage_PlayerUpdate) ProtoReflect() protoreflect.Message {
-	mi := &file_game_update_proto_msgTypes[4]
+	mi := &file_game_update_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -706,7 +777,7 @@ func (x *GameUpdateMessage_PlayerUpdate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GameUpdateMessage_PlayerUpdate.ProtoReflect.Descriptor instead.
 func (*GameUpdateMessage_PlayerUpdate) Descriptor() ([]byte, []int) {
-	return file_game_update_proto_rawDescGZIP(), []int{0, 3}
+	return file_game_update_proto_rawDescGZIP(), []int{0, 4}
 }
 
 func (x *GameUpdateMessage_PlayerUpdate) GetType() GameUpdateMessage_PlayerUpdate_UpdateEnum {
@@ -880,7 +951,7 @@ type GameUpdateMessage_TeamDataChange struct {
 
 func (x *GameUpdateMessage_TeamDataChange) Reset() {
 	*x = GameUpdateMessage_TeamDataChange{}
-	mi := &file_game_update_proto_msgTypes[5]
+	mi := &file_game_update_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -892,7 +963,7 @@ func (x *GameUpdateMessage_TeamDataChange) String() string {
 func (*GameUpdateMessage_TeamDataChange) ProtoMessage() {}
 
 func (x *GameUpdateMessage_TeamDataChange) ProtoReflect() protoreflect.Message {
-	mi := &file_game_update_proto_msgTypes[5]
+	mi := &file_game_update_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -905,7 +976,7 @@ func (x *GameUpdateMessage_TeamDataChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GameUpdateMessage_TeamDataChange.ProtoReflect.Descriptor instead.
 func (*GameUpdateMessage_TeamDataChange) Descriptor() ([]byte, []int) {
-	return file_game_update_proto_rawDescGZIP(), []int{0, 4}
+	return file_game_update_proto_rawDescGZIP(), []int{0, 5}
 }
 
 func (x *GameUpdateMessage_TeamDataChange) GetType() GameUpdateMessage_TeamDataChange_DataField {
@@ -938,7 +1009,7 @@ type GameUpdateMessage_RuneInnerMap struct {
 
 func (x *GameUpdateMessage_RuneInnerMap) Reset() {
 	*x = GameUpdateMessage_RuneInnerMap{}
-	mi := &file_game_update_proto_msgTypes[6]
+	mi := &file_game_update_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -950,7 +1021,7 @@ func (x *GameUpdateMessage_RuneInnerMap) String() string {
 func (*GameUpdateMessage_RuneInnerMap) ProtoMessage() {}
 
 func (x *GameUpdateMessage_RuneInnerMap) ProtoReflect() protoreflect.Message {
-	mi := &file_game_update_proto_msgTypes[6]
+	mi := &file_game_update_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -963,7 +1034,7 @@ func (x *GameUpdateMessage_RuneInnerMap) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GameUpdateMessage_RuneInnerMap.ProtoReflect.Descriptor instead.
 func (*GameUpdateMessage_RuneInnerMap) Descriptor() ([]byte, []int) {
-	return file_game_update_proto_rawDescGZIP(), []int{0, 5}
+	return file_game_update_proto_rawDescGZIP(), []int{0, 6}
 }
 
 func (x *GameUpdateMessage_RuneInnerMap) GetValues() map[string]int64 {
@@ -983,7 +1054,7 @@ type GameUpdateMessage_RuneMap struct {
 
 func (x *GameUpdateMessage_RuneMap) Reset() {
 	*x = GameUpdateMessage_RuneMap{}
-	mi := &file_game_update_proto_msgTypes[7]
+	mi := &file_game_update_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -995,7 +1066,7 @@ func (x *GameUpdateMessage_RuneMap) String() string {
 func (*GameUpdateMessage_RuneMap) ProtoMessage() {}
 
 func (x *GameUpdateMessage_RuneMap) ProtoReflect() protoreflect.Message {
-	mi := &file_game_update_proto_msgTypes[7]
+	mi := &file_game_update_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1008,7 +1079,7 @@ func (x *GameUpdateMessage_RuneMap) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GameUpdateMessage_RuneMap.ProtoReflect.Descriptor instead.
 func (*GameUpdateMessage_RuneMap) Descriptor() ([]byte, []int) {
-	return file_game_update_proto_rawDescGZIP(), []int{0, 6}
+	return file_game_update_proto_rawDescGZIP(), []int{0, 7}
 }
 
 func (x *GameUpdateMessage_RuneMap) GetName() string {
@@ -1035,7 +1106,7 @@ type GameUpdateMessage_PickByName struct {
 
 func (x *GameUpdateMessage_PickByName) Reset() {
 	*x = GameUpdateMessage_PickByName{}
-	mi := &file_game_update_proto_msgTypes[8]
+	mi := &file_game_update_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1047,7 +1118,7 @@ func (x *GameUpdateMessage_PickByName) String() string {
 func (*GameUpdateMessage_PickByName) ProtoMessage() {}
 
 func (x *GameUpdateMessage_PickByName) ProtoReflect() protoreflect.Message {
-	mi := &file_game_update_proto_msgTypes[8]
+	mi := &file_game_update_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1060,7 +1131,7 @@ func (x *GameUpdateMessage_PickByName) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GameUpdateMessage_PickByName.ProtoReflect.Descriptor instead.
 func (*GameUpdateMessage_PickByName) Descriptor() ([]byte, []int) {
-	return file_game_update_proto_rawDescGZIP(), []int{0, 7}
+	return file_game_update_proto_rawDescGZIP(), []int{0, 8}
 }
 
 func (x *GameUpdateMessage_PickByName) GetName() string {
@@ -1088,7 +1159,7 @@ type GameUpdateMessage_AdjustPick struct {
 
 func (x *GameUpdateMessage_AdjustPick) Reset() {
 	*x = GameUpdateMessage_AdjustPick{}
-	mi := &file_game_update_proto_msgTypes[9]
+	mi := &file_game_update_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1100,7 +1171,7 @@ func (x *GameUpdateMessage_AdjustPick) String() string {
 func (*GameUpdateMessage_AdjustPick) ProtoMessage() {}
 
 func (x *GameUpdateMessage_AdjustPick) ProtoReflect() protoreflect.Message {
-	mi := &file_game_update_proto_msgTypes[9]
+	mi := &file_game_update_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1113,7 +1184,7 @@ func (x *GameUpdateMessage_AdjustPick) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GameUpdateMessage_AdjustPick.ProtoReflect.Descriptor instead.
 func (*GameUpdateMessage_AdjustPick) Descriptor() ([]byte, []int) {
-	return file_game_update_proto_rawDescGZIP(), []int{0, 8}
+	return file_game_update_proto_rawDescGZIP(), []int{0, 9}
 }
 
 func (x *GameUpdateMessage_AdjustPick) GetSide() int32 {
@@ -1139,7 +1210,7 @@ type GameUpdateMessage_StateChange struct {
 
 func (x *GameUpdateMessage_StateChange) Reset() {
 	*x = GameUpdateMessage_StateChange{}
-	mi := &file_game_update_proto_msgTypes[10]
+	mi := &file_game_update_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1151,7 +1222,7 @@ func (x *GameUpdateMessage_StateChange) String() string {
 func (*GameUpdateMessage_StateChange) ProtoMessage() {}
 
 func (x *GameUpdateMessage_StateChange) ProtoReflect() protoreflect.Message {
-	mi := &file_game_update_proto_msgTypes[10]
+	mi := &file_game_update_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1164,7 +1235,7 @@ func (x *GameUpdateMessage_StateChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GameUpdateMessage_StateChange.ProtoReflect.Descriptor instead.
 func (*GameUpdateMessage_StateChange) Descriptor() ([]byte, []int) {
-	return file_game_update_proto_rawDescGZIP(), []int{0, 9}
+	return file_game_update_proto_rawDescGZIP(), []int{0, 10}
 }
 
 func (x *GameUpdateMessage_StateChange) GetState() string {
@@ -1185,7 +1256,7 @@ type GameUpdateMessage_KillBoss struct {
 
 func (x *GameUpdateMessage_KillBoss) Reset() {
 	*x = GameUpdateMessage_KillBoss{}
-	mi := &file_game_update_proto_msgTypes[11]
+	mi := &file_game_update_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1197,7 +1268,7 @@ func (x *GameUpdateMessage_KillBoss) String() string {
 func (*GameUpdateMessage_KillBoss) ProtoMessage() {}
 
 func (x *GameUpdateMessage_KillBoss) ProtoReflect() protoreflect.Message {
-	mi := &file_game_update_proto_msgTypes[11]
+	mi := &file_game_update_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1210,7 +1281,7 @@ func (x *GameUpdateMessage_KillBoss) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GameUpdateMessage_KillBoss.ProtoReflect.Descriptor instead.
 func (*GameUpdateMessage_KillBoss) Descriptor() ([]byte, []int) {
-	return file_game_update_proto_rawDescGZIP(), []int{0, 10}
+	return file_game_update_proto_rawDescGZIP(), []int{0, 11}
 }
 
 func (x *GameUpdateMessage_KillBoss) GetName() string {
@@ -1245,7 +1316,7 @@ type GameUpdateMessage_Bestof struct {
 
 func (x *GameUpdateMessage_Bestof) Reset() {
 	*x = GameUpdateMessage_Bestof{}
-	mi := &file_game_update_proto_msgTypes[12]
+	mi := &file_game_update_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1257,7 +1328,7 @@ func (x *GameUpdateMessage_Bestof) String() string {
 func (*GameUpdateMessage_Bestof) ProtoMessage() {}
 
 func (x *GameUpdateMessage_Bestof) ProtoReflect() protoreflect.Message {
-	mi := &file_game_update_proto_msgTypes[12]
+	mi := &file_game_update_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1270,7 +1341,7 @@ func (x *GameUpdateMessage_Bestof) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GameUpdateMessage_Bestof.ProtoReflect.Descriptor instead.
 func (*GameUpdateMessage_Bestof) Descriptor() ([]byte, []int) {
-	return file_game_update_proto_rawDescGZIP(), []int{0, 11}
+	return file_game_update_proto_rawDescGZIP(), []int{0, 12}
 }
 
 func (x *GameUpdateMessage_Bestof) GetEnum() GameUpdateMessage_Bestof_Enum {
@@ -1303,7 +1374,7 @@ type GameUpdateMessage_UpdateBestof struct {
 
 func (x *GameUpdateMessage_UpdateBestof) Reset() {
 	*x = GameUpdateMessage_UpdateBestof{}
-	mi := &file_game_update_proto_msgTypes[13]
+	mi := &file_game_update_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1315,7 +1386,7 @@ func (x *GameUpdateMessage_UpdateBestof) String() string {
 func (*GameUpdateMessage_UpdateBestof) ProtoMessage() {}
 
 func (x *GameUpdateMessage_UpdateBestof) ProtoReflect() protoreflect.Message {
-	mi := &file_game_update_proto_msgTypes[13]
+	mi := &file_game_update_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1328,7 +1399,7 @@ func (x *GameUpdateMessage_UpdateBestof) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GameUpdateMessage_UpdateBestof.ProtoReflect.Descriptor instead.
 func (*GameUpdateMessage_UpdateBestof) Descriptor() ([]byte, []int) {
-	return file_game_update_proto_rawDescGZIP(), []int{0, 12}
+	return file_game_update_proto_rawDescGZIP(), []int{0, 13}
 }
 
 func (x *GameUpdateMessage_UpdateBestof) GetBestof() []*GameUpdateMessage_Bestof {
@@ -1342,7 +1413,7 @@ var File_game_update_proto protoreflect.FileDescriptor
 
 const file_game_update_proto_rawDesc = "" +
 	"\n" +
-	"\x11game_update.proto\x12\x04mlbb\"\xbf\x14\n" +
+	"\x11game_update.proto\x12\x04mlbb\"\xc0\x15\n" +
 	"\x11GameUpdateMessage\x120\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1c.mlbb.GameUpdateMessage.EnumR\x04type\x12H\n" +
 	"\fban_snapshot\x18\x02 \x01(\v2#.mlbb.GameUpdateMessage.BanSnapshotH\x00R\vbanSnapshot\x12<\n" +
@@ -1353,7 +1424,12 @@ const file_game_update_proto_rawDesc = "" +
 	"\rplayer_update\x18\x06 \x01(\v2$.mlbb.GameUpdateMessage.PlayerUpdateH\x00R\fplayerUpdate\x12H\n" +
 	"\fstate_change\x18\a \x01(\v2#.mlbb.GameUpdateMessage.StateChangeH\x00R\vstateChange\x12?\n" +
 	"\tkill_boss\x18\b \x01(\v2 .mlbb.GameUpdateMessage.KillBossH\x00R\bkillBoss\x12>\n" +
-	"\x06bestof\x18\t \x01(\v2$.mlbb.GameUpdateMessage.UpdateBestofH\x00R\x06bestof\x1aY\n" +
+	"\x06bestof\x18\t \x01(\v2$.mlbb.GameUpdateMessage.UpdateBestofH\x00R\x06bestof\x12<\n" +
+	"\bmap_type\x18\n" +
+	" \x01(\v2\x1f.mlbb.GameUpdateMessage.MapTypeH\x00R\amapType\x1a3\n" +
+	"\aMapType\x12\x12\n" +
+	"\x04type\x18\x01 \x01(\x05R\x04type\x12\x14\n" +
+	"\x05patch\x18\x02 \x01(\tR\x05patch\x1aY\n" +
 	"\vBanSnapshot\x12\x12\n" +
 	"\x04side\x18\x01 \x01(\x05R\x04side\x12\x1b\n" +
 	"\tblue_bans\x18\x02 \x03(\x03R\bblueBans\x12\x19\n" +
@@ -1446,7 +1522,7 @@ const file_game_update_proto_rawDesc = "" +
 	"\x04KILL\x10\x05\x12\x06\n" +
 	"\x02CC\x10\x06\x1aF\n" +
 	"\fUpdateBestof\x126\n" +
-	"\x06bestof\x18\x01 \x03(\v2\x1e.mlbb.GameUpdateMessage.BestofR\x06bestof\"\x81\x01\n" +
+	"\x06bestof\x18\x01 \x03(\v2\x1e.mlbb.GameUpdateMessage.BestofR\x06bestof\"\x8f\x01\n" +
 	"\x04Enum\x12\x10\n" +
 	"\fBAN_SNAPSHOT\x10\x00\x12\b\n" +
 	"\x04RUNE\x10\x01\x12\x0f\n" +
@@ -1455,7 +1531,8 @@ const file_game_update_proto_rawDesc = "" +
 	"\vPLAYER_DATA\x10\x04\x12\x10\n" +
 	"\fSTATE_CHANGE\x10\x05\x12\r\n" +
 	"\tBOSS_KILL\x10\x06\x12\v\n" +
-	"\aBEST_OF\x10\aB\t\n" +
+	"\aBEST_OF\x10\a\x12\f\n" +
+	"\bMAP_TYPE\x10\bB\t\n" +
 	"\apayloadB'Z%mlbb_backend/core/interfaces/protobufb\x06proto3"
 
 var (
@@ -1471,52 +1548,54 @@ func file_game_update_proto_rawDescGZIP() []byte {
 }
 
 var file_game_update_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_game_update_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_game_update_proto_msgTypes = make([]protoimpl.MessageInfo, 16)
 var file_game_update_proto_goTypes = []any{
 	(GameUpdateMessage_Enum)(0),                     // 0: mlbb.GameUpdateMessage.Enum
 	(GameUpdateMessage_PlayerUpdate_UpdateEnum)(0),  // 1: mlbb.GameUpdateMessage.PlayerUpdate.UpdateEnum
 	(GameUpdateMessage_TeamDataChange_DataField)(0), // 2: mlbb.GameUpdateMessage.TeamDataChange.DataField
 	(GameUpdateMessage_Bestof_Enum)(0),              // 3: mlbb.GameUpdateMessage.Bestof.Enum
 	(*GameUpdateMessage)(nil),                       // 4: mlbb.GameUpdateMessage
-	(*GameUpdateMessage_BanSnapshot)(nil),           // 5: mlbb.GameUpdateMessage.BanSnapshot
-	(*GameUpdateMessage_GoldMap)(nil),               // 6: mlbb.GameUpdateMessage.GoldMap
-	(*GameUpdateMessage_Items)(nil),                 // 7: mlbb.GameUpdateMessage.Items
-	(*GameUpdateMessage_PlayerUpdate)(nil),          // 8: mlbb.GameUpdateMessage.PlayerUpdate
-	(*GameUpdateMessage_TeamDataChange)(nil),        // 9: mlbb.GameUpdateMessage.TeamDataChange
-	(*GameUpdateMessage_RuneInnerMap)(nil),          // 10: mlbb.GameUpdateMessage.RuneInnerMap
-	(*GameUpdateMessage_RuneMap)(nil),               // 11: mlbb.GameUpdateMessage.RuneMap
-	(*GameUpdateMessage_PickByName)(nil),            // 12: mlbb.GameUpdateMessage.PickByName
-	(*GameUpdateMessage_AdjustPick)(nil),            // 13: mlbb.GameUpdateMessage.AdjustPick
-	(*GameUpdateMessage_StateChange)(nil),           // 14: mlbb.GameUpdateMessage.StateChange
-	(*GameUpdateMessage_KillBoss)(nil),              // 15: mlbb.GameUpdateMessage.KillBoss
-	(*GameUpdateMessage_Bestof)(nil),                // 16: mlbb.GameUpdateMessage.Bestof
-	(*GameUpdateMessage_UpdateBestof)(nil),          // 17: mlbb.GameUpdateMessage.UpdateBestof
-	nil,                                             // 18: mlbb.GameUpdateMessage.RuneInnerMap.ValuesEntry
+	(*GameUpdateMessage_MapType)(nil),               // 5: mlbb.GameUpdateMessage.MapType
+	(*GameUpdateMessage_BanSnapshot)(nil),           // 6: mlbb.GameUpdateMessage.BanSnapshot
+	(*GameUpdateMessage_GoldMap)(nil),               // 7: mlbb.GameUpdateMessage.GoldMap
+	(*GameUpdateMessage_Items)(nil),                 // 8: mlbb.GameUpdateMessage.Items
+	(*GameUpdateMessage_PlayerUpdate)(nil),          // 9: mlbb.GameUpdateMessage.PlayerUpdate
+	(*GameUpdateMessage_TeamDataChange)(nil),        // 10: mlbb.GameUpdateMessage.TeamDataChange
+	(*GameUpdateMessage_RuneInnerMap)(nil),          // 11: mlbb.GameUpdateMessage.RuneInnerMap
+	(*GameUpdateMessage_RuneMap)(nil),               // 12: mlbb.GameUpdateMessage.RuneMap
+	(*GameUpdateMessage_PickByName)(nil),            // 13: mlbb.GameUpdateMessage.PickByName
+	(*GameUpdateMessage_AdjustPick)(nil),            // 14: mlbb.GameUpdateMessage.AdjustPick
+	(*GameUpdateMessage_StateChange)(nil),           // 15: mlbb.GameUpdateMessage.StateChange
+	(*GameUpdateMessage_KillBoss)(nil),              // 16: mlbb.GameUpdateMessage.KillBoss
+	(*GameUpdateMessage_Bestof)(nil),                // 17: mlbb.GameUpdateMessage.Bestof
+	(*GameUpdateMessage_UpdateBestof)(nil),          // 18: mlbb.GameUpdateMessage.UpdateBestof
+	nil,                                             // 19: mlbb.GameUpdateMessage.RuneInnerMap.ValuesEntry
 }
 var file_game_update_proto_depIdxs = []int32{
 	0,  // 0: mlbb.GameUpdateMessage.type:type_name -> mlbb.GameUpdateMessage.Enum
-	5,  // 1: mlbb.GameUpdateMessage.ban_snapshot:type_name -> mlbb.GameUpdateMessage.BanSnapshot
-	11, // 2: mlbb.GameUpdateMessage.rune_map:type_name -> mlbb.GameUpdateMessage.RuneMap
-	13, // 3: mlbb.GameUpdateMessage.adjust_pick:type_name -> mlbb.GameUpdateMessage.AdjustPick
-	9,  // 4: mlbb.GameUpdateMessage.team_data_change:type_name -> mlbb.GameUpdateMessage.TeamDataChange
-	8,  // 5: mlbb.GameUpdateMessage.player_update:type_name -> mlbb.GameUpdateMessage.PlayerUpdate
-	14, // 6: mlbb.GameUpdateMessage.state_change:type_name -> mlbb.GameUpdateMessage.StateChange
-	15, // 7: mlbb.GameUpdateMessage.kill_boss:type_name -> mlbb.GameUpdateMessage.KillBoss
-	17, // 8: mlbb.GameUpdateMessage.bestof:type_name -> mlbb.GameUpdateMessage.UpdateBestof
-	1,  // 9: mlbb.GameUpdateMessage.PlayerUpdate.type:type_name -> mlbb.GameUpdateMessage.PlayerUpdate.UpdateEnum
-	6,  // 10: mlbb.GameUpdateMessage.PlayerUpdate.gold:type_name -> mlbb.GameUpdateMessage.GoldMap
-	7,  // 11: mlbb.GameUpdateMessage.PlayerUpdate.items:type_name -> mlbb.GameUpdateMessage.Items
-	2,  // 12: mlbb.GameUpdateMessage.TeamDataChange.type:type_name -> mlbb.GameUpdateMessage.TeamDataChange.DataField
-	18, // 13: mlbb.GameUpdateMessage.RuneInnerMap.values:type_name -> mlbb.GameUpdateMessage.RuneInnerMap.ValuesEntry
-	10, // 14: mlbb.GameUpdateMessage.RuneMap.runes:type_name -> mlbb.GameUpdateMessage.RuneInnerMap
-	12, // 15: mlbb.GameUpdateMessage.AdjustPick.picks:type_name -> mlbb.GameUpdateMessage.PickByName
-	3,  // 16: mlbb.GameUpdateMessage.Bestof.enum:type_name -> mlbb.GameUpdateMessage.Bestof.Enum
-	16, // 17: mlbb.GameUpdateMessage.UpdateBestof.bestof:type_name -> mlbb.GameUpdateMessage.Bestof
-	18, // [18:18] is the sub-list for method output_type
-	18, // [18:18] is the sub-list for method input_type
-	18, // [18:18] is the sub-list for extension type_name
-	18, // [18:18] is the sub-list for extension extendee
-	0,  // [0:18] is the sub-list for field type_name
+	6,  // 1: mlbb.GameUpdateMessage.ban_snapshot:type_name -> mlbb.GameUpdateMessage.BanSnapshot
+	12, // 2: mlbb.GameUpdateMessage.rune_map:type_name -> mlbb.GameUpdateMessage.RuneMap
+	14, // 3: mlbb.GameUpdateMessage.adjust_pick:type_name -> mlbb.GameUpdateMessage.AdjustPick
+	10, // 4: mlbb.GameUpdateMessage.team_data_change:type_name -> mlbb.GameUpdateMessage.TeamDataChange
+	9,  // 5: mlbb.GameUpdateMessage.player_update:type_name -> mlbb.GameUpdateMessage.PlayerUpdate
+	15, // 6: mlbb.GameUpdateMessage.state_change:type_name -> mlbb.GameUpdateMessage.StateChange
+	16, // 7: mlbb.GameUpdateMessage.kill_boss:type_name -> mlbb.GameUpdateMessage.KillBoss
+	18, // 8: mlbb.GameUpdateMessage.bestof:type_name -> mlbb.GameUpdateMessage.UpdateBestof
+	5,  // 9: mlbb.GameUpdateMessage.map_type:type_name -> mlbb.GameUpdateMessage.MapType
+	1,  // 10: mlbb.GameUpdateMessage.PlayerUpdate.type:type_name -> mlbb.GameUpdateMessage.PlayerUpdate.UpdateEnum
+	7,  // 11: mlbb.GameUpdateMessage.PlayerUpdate.gold:type_name -> mlbb.GameUpdateMessage.GoldMap
+	8,  // 12: mlbb.GameUpdateMessage.PlayerUpdate.items:type_name -> mlbb.GameUpdateMessage.Items
+	2,  // 13: mlbb.GameUpdateMessage.TeamDataChange.type:type_name -> mlbb.GameUpdateMessage.TeamDataChange.DataField
+	19, // 14: mlbb.GameUpdateMessage.RuneInnerMap.values:type_name -> mlbb.GameUpdateMessage.RuneInnerMap.ValuesEntry
+	11, // 15: mlbb.GameUpdateMessage.RuneMap.runes:type_name -> mlbb.GameUpdateMessage.RuneInnerMap
+	13, // 16: mlbb.GameUpdateMessage.AdjustPick.picks:type_name -> mlbb.GameUpdateMessage.PickByName
+	3,  // 17: mlbb.GameUpdateMessage.Bestof.enum:type_name -> mlbb.GameUpdateMessage.Bestof.Enum
+	17, // 18: mlbb.GameUpdateMessage.UpdateBestof.bestof:type_name -> mlbb.GameUpdateMessage.Bestof
+	19, // [19:19] is the sub-list for method output_type
+	19, // [19:19] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_game_update_proto_init() }
@@ -1533,8 +1612,9 @@ func file_game_update_proto_init() {
 		(*GameUpdateMessage_StateChange_)(nil),
 		(*GameUpdateMessage_KillBoss_)(nil),
 		(*GameUpdateMessage_Bestof_)(nil),
+		(*GameUpdateMessage_MapType_)(nil),
 	}
-	file_game_update_proto_msgTypes[4].OneofWrappers = []any{
+	file_game_update_proto_msgTypes[5].OneofWrappers = []any{
 		(*GameUpdateMessage_PlayerUpdate_Gold)(nil),
 		(*GameUpdateMessage_PlayerUpdate_Dealt)(nil),
 		(*GameUpdateMessage_PlayerUpdate_Taken)(nil),
@@ -1551,7 +1631,7 @@ func file_game_update_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_game_update_proto_rawDesc), len(file_game_update_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   15,
+			NumMessages:   16,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

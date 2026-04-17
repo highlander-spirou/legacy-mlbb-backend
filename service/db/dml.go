@@ -588,3 +588,37 @@ RETURNING team_1_wins, team_2_wins
 
 	return team1Wins, team2Wins, err
 }
+
+func (db *Db) UpdateLastPickId(data string) error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			if _, err := tx.Exec(
+				`
+INSERT INTO states(id, last_pick_id) VALUES (1, ?)
+ON CONFLICT (id) DO UPDATE SET last_pick_id = excluded.last_pick_id
+`, data,
+			); err != nil {
+				log.Error().Err(err).Msg("Failed to update last pick id")
+				return err
+			}
+			return nil
+		},
+	)
+}
+
+func (db *Db) UpdateCombatDmg(state bool) error {
+	return db.WithTransaction(
+		func(tx *sql.Tx) error {
+			if _, err := tx.Exec(
+				`
+INSERT INTO states(id, combat_dmg) VALUES (1, ?)
+ON CONFLICT (id) DO UPDATE SET combat_dmg = excluded.combat_dmg
+`, state,
+			); err != nil {
+				log.Error().Err(err).Msg("Failed to update combat dmg")
+				return err
+			}
+			return nil
+		},
+	)
+}

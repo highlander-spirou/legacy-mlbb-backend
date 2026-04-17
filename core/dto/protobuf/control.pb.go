@@ -31,6 +31,7 @@ const (
 	ControlMessage_LAST_PICK     ControlMessage_Enum = 4
 	ControlMessage_SHOW_BANPICK  ControlMessage_Enum = 5
 	ControlMessage_BEST_OF       ControlMessage_Enum = 6
+	ControlMessage_COMBAT_DMG    ControlMessage_Enum = 7
 )
 
 // Enum value maps for ControlMessage_Enum.
@@ -43,6 +44,7 @@ var (
 		4: "LAST_PICK",
 		5: "SHOW_BANPICK",
 		6: "BEST_OF",
+		7: "COMBAT_DMG",
 	}
 	ControlMessage_Enum_value = map[string]int32{
 		"CHANGE_PAGE":   0,
@@ -52,6 +54,7 @@ var (
 		"LAST_PICK":     4,
 		"SHOW_BANPICK":  5,
 		"BEST_OF":       6,
+		"COMBAT_DMG":    7,
 	}
 )
 
@@ -341,6 +344,7 @@ type ControlMessage struct {
 	//	*ControlMessage_LastPick_
 	//	*ControlMessage_ShowBanPick
 	//	*ControlMessage_SelectBestOf_
+	//	*ControlMessage_CombatDmg_
 	Payload       isControlMessage_Payload `protobuf_oneof:"payload"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -453,6 +457,15 @@ func (x *ControlMessage) GetSelectBestOf() *ControlMessage_SelectBestOf {
 	return nil
 }
 
+func (x *ControlMessage) GetCombatDmg() *ControlMessage_CombatDmg {
+	if x != nil {
+		if x, ok := x.Payload.(*ControlMessage_CombatDmg_); ok {
+			return x.CombatDmg
+		}
+	}
+	return nil
+}
+
 type isControlMessage_Payload interface {
 	isControlMessage_Payload()
 }
@@ -485,6 +498,10 @@ type ControlMessage_SelectBestOf_ struct {
 	SelectBestOf *ControlMessage_SelectBestOf `protobuf:"bytes,8,opt,name=select_best_of,json=selectBestOf,proto3,oneof"`
 }
 
+type ControlMessage_CombatDmg_ struct {
+	CombatDmg *ControlMessage_CombatDmg `protobuf:"bytes,9,opt,name=combat_dmg,json=combatDmg,proto3,oneof"`
+}
+
 func (*ControlMessage_ChangePage_) isControlMessage_Payload() {}
 
 func (*ControlMessage_ChangeBottomPanel_) isControlMessage_Payload() {}
@@ -498,6 +515,8 @@ func (*ControlMessage_LastPick_) isControlMessage_Payload() {}
 func (*ControlMessage_ShowBanPick) isControlMessage_Payload() {}
 
 func (*ControlMessage_SelectBestOf_) isControlMessage_Payload() {}
+
+func (*ControlMessage_CombatDmg_) isControlMessage_Payload() {}
 
 type ControlMessage_ChangePage struct {
 	state         protoimpl.MessageState             `protogen:"open.v1"`
@@ -815,11 +834,55 @@ func (x *ControlMessage_SelectBestOf) GetBestof() []GameUpdateMessage_Bestof_Enu
 	return nil
 }
 
+type ControlMessage_CombatDmg struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	State         bool                   `protobuf:"varint,1,opt,name=state,proto3" json:"state,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ControlMessage_CombatDmg) Reset() {
+	*x = ControlMessage_CombatDmg{}
+	mi := &file_control_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ControlMessage_CombatDmg) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ControlMessage_CombatDmg) ProtoMessage() {}
+
+func (x *ControlMessage_CombatDmg) ProtoReflect() protoreflect.Message {
+	mi := &file_control_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ControlMessage_CombatDmg.ProtoReflect.Descriptor instead.
+func (*ControlMessage_CombatDmg) Descriptor() ([]byte, []int) {
+	return file_control_proto_rawDescGZIP(), []int{0, 7}
+}
+
+func (x *ControlMessage_CombatDmg) GetState() bool {
+	if x != nil {
+		return x.State
+	}
+	return false
+}
+
 var File_control_proto protoreflect.FileDescriptor
 
 const file_control_proto_rawDesc = "" +
 	"\n" +
-	"\rcontrol.proto\x12\x04mlbb\x1a\x11game_update.proto\"\xaf\r\n" +
+	"\rcontrol.proto\x12\x04mlbb\x1a\x11game_update.proto\"\xa4\x0e\n" +
 	"\x0eControlMessage\x12-\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x19.mlbb.ControlMessage.EnumR\x04type\x12B\n" +
 	"\vchange_page\x18\x02 \x01(\v2\x1f.mlbb.ControlMessage.ChangePageH\x00R\n" +
@@ -829,7 +892,9 @@ const file_control_proto_rawDesc = "" +
 	"\x14change_matchup_panel\x18\x05 \x01(\v2'.mlbb.ControlMessage.ChangeMatchupPanelH\x00R\x12changeMatchupPanel\x12<\n" +
 	"\tlast_pick\x18\x06 \x01(\v2\x1d.mlbb.ControlMessage.LastPickH\x00R\blastPick\x12F\n" +
 	"\rshow_ban_pick\x18\a \x01(\v2 .mlbb.ControlMessage.ShowBanpickH\x00R\vshowBanPick\x12I\n" +
-	"\x0eselect_best_of\x18\b \x01(\v2!.mlbb.ControlMessage.SelectBestOfH\x00R\fselectBestOf\x1a\xd5\x01\n" +
+	"\x0eselect_best_of\x18\b \x01(\v2!.mlbb.ControlMessage.SelectBestOfH\x00R\fselectBestOf\x12?\n" +
+	"\n" +
+	"combat_dmg\x18\t \x01(\v2\x1e.mlbb.ControlMessage.CombatDmgH\x00R\tcombatDmg\x1a\xd5\x01\n" +
 	"\n" +
 	"ChangePage\x12<\n" +
 	"\x04page\x18\x01 \x01(\x0e2(.mlbb.ControlMessage.ChangePage.PageEnumR\x04page\"\x88\x01\n" +
@@ -885,7 +950,9 @@ const file_control_proto_rawDesc = "" +
 	"\vShowBanpick\x12\x12\n" +
 	"\x04show\x18\x01 \x01(\bR\x04show\x1aK\n" +
 	"\fSelectBestOf\x12;\n" +
-	"\x06bestof\x18\x01 \x03(\x0e2#.mlbb.GameUpdateMessage.Bestof.EnumR\x06bestof\"z\n" +
+	"\x06bestof\x18\x01 \x03(\x0e2#.mlbb.GameUpdateMessage.Bestof.EnumR\x06bestof\x1a!\n" +
+	"\tCombatDmg\x12\x14\n" +
+	"\x05state\x18\x01 \x01(\bR\x05state\"\x8a\x01\n" +
 	"\x04Enum\x12\x0f\n" +
 	"\vCHANGE_PAGE\x10\x00\x12\x10\n" +
 	"\fBOTTOM_PANEL\x10\x01\x12\x0e\n" +
@@ -894,7 +961,9 @@ const file_control_proto_rawDesc = "" +
 	"\rMATCHUP_PANEL\x10\x03\x12\r\n" +
 	"\tLAST_PICK\x10\x04\x12\x10\n" +
 	"\fSHOW_BANPICK\x10\x05\x12\v\n" +
-	"\aBEST_OF\x10\x06B\t\n" +
+	"\aBEST_OF\x10\x06\x12\x0e\n" +
+	"\n" +
+	"COMBAT_DMG\x10\aB\t\n" +
 	"\apayloadB'Z%mlbb_backend/core/interfaces/protobufb\x06proto3"
 
 var (
@@ -910,7 +979,7 @@ func file_control_proto_rawDescGZIP() []byte {
 }
 
 var file_control_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_control_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_control_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_control_proto_goTypes = []any{
 	(ControlMessage_Enum)(0),                         // 0: mlbb.ControlMessage.Enum
 	(ControlMessage_ChangePage_PageEnum)(0),          // 1: mlbb.ControlMessage.ChangePage.PageEnum
@@ -925,7 +994,8 @@ var file_control_proto_goTypes = []any{
 	(*ControlMessage_LastPick)(nil),                  // 10: mlbb.ControlMessage.LastPick
 	(*ControlMessage_ShowBanpick)(nil),               // 11: mlbb.ControlMessage.ShowBanpick
 	(*ControlMessage_SelectBestOf)(nil),              // 12: mlbb.ControlMessage.SelectBestOf
-	(GameUpdateMessage_Bestof_Enum)(0),               // 13: mlbb.GameUpdateMessage.Bestof.Enum
+	(*ControlMessage_CombatDmg)(nil),                 // 13: mlbb.ControlMessage.CombatDmg
+	(GameUpdateMessage_Bestof_Enum)(0),               // 14: mlbb.GameUpdateMessage.Bestof.Enum
 }
 var file_control_proto_depIdxs = []int32{
 	0,  // 0: mlbb.ControlMessage.type:type_name -> mlbb.ControlMessage.Enum
@@ -936,16 +1006,17 @@ var file_control_proto_depIdxs = []int32{
 	10, // 5: mlbb.ControlMessage.last_pick:type_name -> mlbb.ControlMessage.LastPick
 	11, // 6: mlbb.ControlMessage.show_ban_pick:type_name -> mlbb.ControlMessage.ShowBanpick
 	12, // 7: mlbb.ControlMessage.select_best_of:type_name -> mlbb.ControlMessage.SelectBestOf
-	1,  // 8: mlbb.ControlMessage.ChangePage.page:type_name -> mlbb.ControlMessage.ChangePage.PageEnum
-	2,  // 9: mlbb.ControlMessage.ChangeBottomPanel.panel:type_name -> mlbb.ControlMessage.ChangeBottomPanel.PanelEnum
-	3,  // 10: mlbb.ControlMessage.ChangeSidePanel.panel:type_name -> mlbb.ControlMessage.ChangeSidePanel.PanelEnum
-	4,  // 11: mlbb.ControlMessage.ChangeMatchupPanel.panel:type_name -> mlbb.ControlMessage.ChangeMatchupPanel.PanelEnum
-	13, // 12: mlbb.ControlMessage.SelectBestOf.bestof:type_name -> mlbb.GameUpdateMessage.Bestof.Enum
-	13, // [13:13] is the sub-list for method output_type
-	13, // [13:13] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	13, // 8: mlbb.ControlMessage.combat_dmg:type_name -> mlbb.ControlMessage.CombatDmg
+	1,  // 9: mlbb.ControlMessage.ChangePage.page:type_name -> mlbb.ControlMessage.ChangePage.PageEnum
+	2,  // 10: mlbb.ControlMessage.ChangeBottomPanel.panel:type_name -> mlbb.ControlMessage.ChangeBottomPanel.PanelEnum
+	3,  // 11: mlbb.ControlMessage.ChangeSidePanel.panel:type_name -> mlbb.ControlMessage.ChangeSidePanel.PanelEnum
+	4,  // 12: mlbb.ControlMessage.ChangeMatchupPanel.panel:type_name -> mlbb.ControlMessage.ChangeMatchupPanel.PanelEnum
+	14, // 13: mlbb.ControlMessage.SelectBestOf.bestof:type_name -> mlbb.GameUpdateMessage.Bestof.Enum
+	14, // [14:14] is the sub-list for method output_type
+	14, // [14:14] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_control_proto_init() }
@@ -962,6 +1033,7 @@ func file_control_proto_init() {
 		(*ControlMessage_LastPick_)(nil),
 		(*ControlMessage_ShowBanPick)(nil),
 		(*ControlMessage_SelectBestOf_)(nil),
+		(*ControlMessage_CombatDmg_)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -969,7 +1041,7 @@ func file_control_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_control_proto_rawDesc), len(file_control_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   8,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

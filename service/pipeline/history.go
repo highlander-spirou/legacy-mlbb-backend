@@ -18,17 +18,18 @@ const (
 type BestOfEnum = protobuf.GameUpdateMessage_Bestof_Enum
 
 type History struct {
-	Phase              string                    `json:"phase"`
-	PicksByName        map[string]int64          `json:"picks_by_name"`
-	Runes              map[string]map[string]int `json:"runes"`
-	TeamData           [2]*camp                  `json:"team_data"`
-	Players            map[string]*playerData    `json:"players"`
-	BanData            *banData                  `json:"ban_data"`
-	PickData           *pickData                 `json:"pick_data"`
-	PostGame           *postGame                 `json:"post_game"`
-	Clock              int                       `json:"clock"`
-	IsPause            bool                      `json:"is_pause"`
-	MapType            MapType                   `json:"map_type"`
+	Phase       string                    `json:"phase"`
+	PicksByName map[string]int64          `json:"picks_by_name"`
+	Runes       map[string]map[string]int `json:"runes"`
+	TeamData    [2]*camp                  `json:"team_data"`
+	Players     map[string]*playerData    `json:"players"`
+	BanData     *banData                  `json:"ban_data"`
+	PickData    *pickData                 `json:"pick_data"`
+	PostGame    *postGame                 `json:"post_game"`
+	Clock       int                       `json:"clock"`
+	IsPause     bool                      `json:"is_pause"`
+	MapType     MapType                   `json:"map_type"`
+
 	bestOf             map[BestOfEnum]bestOfValue
 	isRuneSet          map[string]struct{}
 	tortoiseTimer      int
@@ -39,8 +40,9 @@ type History struct {
 }
 
 type MapType struct {
-	MapType int32 `json:"map_type"`
-	isSet   bool
+	MapType  int32  `json:"map_type"`
+	PatchNum string `json:"patch_num"`
+	isSet    bool
 }
 
 type banData struct {

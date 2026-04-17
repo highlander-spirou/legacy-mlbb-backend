@@ -242,6 +242,17 @@ func ComposeUpdateBestOfMessage(bestofs []*GameUpdateMessage_Bestof) ([]byte, er
 	)
 }
 
+func ComposeUpdateMapType(mapType int32, patch string) ([]byte, error) {
+	return gameUpdateFactory(
+		GameUpdateMessage_MAP_TYPE, &GameUpdateMessage_MapType_{
+			MapType: &GameUpdateMessage_MapType{
+				Type:  mapType,
+				Patch: patch,
+			},
+		},
+	)
+}
+
 func ComposeSidePanelMessage(enum ControlMessage_ChangeSidePanel_PanelEnum) ([]byte, error) {
 	return controlFactory(
 		ControlMessage_SIDE_PANEL, &ControlMessage_ChangeSidePanel_{
@@ -301,6 +312,14 @@ func ComposeSelectBestOfMessage(ids []int32) ([]byte, error) {
 			SelectBestOf: &ControlMessage_SelectBestOf{
 				Bestof: idsEnum,
 			},
+		},
+	)
+}
+
+func ComposeCombatDmgMessage(state bool) ([]byte, error) {
+	return controlFactory(
+		ControlMessage_COMBAT_DMG, &ControlMessage_CombatDmg_{
+			CombatDmg: &ControlMessage_CombatDmg{State: state},
 		},
 	)
 }

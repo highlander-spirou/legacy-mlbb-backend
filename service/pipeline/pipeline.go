@@ -26,6 +26,7 @@ type pipeline struct {
 
 	dataCh      chan []byte
 	toleranceCh chan struct{}
+	recorder    *Recorder
 
 	battleid string
 }
@@ -82,7 +83,7 @@ func (p *pipeline) start(battleid string) error {
 	go p.fetcher()
 	go p.processData()
 	go p.tracker.start(p.pipelineCtx)
-
+	p.recorder = NewRecorder(battleid)
 	p.changeState(protobuf.SyncMessage_PipelineStatus_RUNNING)
 
 	return nil

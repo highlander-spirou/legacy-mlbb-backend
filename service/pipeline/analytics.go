@@ -1,7 +1,6 @@
 package pipeline
 
 import (
-	"encoding/json"
 	"fmt"
 	"slices"
 	"time"
@@ -43,7 +42,7 @@ func (p *pipeline) processData() {
 				p.tracker.addError()
 				continue
 			}
-			p.setMapType(streamResponse.Data.MapType)
+			p.setMapType(streamResponse.Data.MapType, streamResponse.Data.GamePatch)
 			if p.filterPaused(streamResponse.Data) {
 				continue
 			}
@@ -61,8 +60,8 @@ func (p *pipeline) processData() {
 				p.monitorBanList(camps)
 				p.history.Clock = streamResponse.Data.StateTime
 			case "pick":
-				camps := extractTeamStruct(streamResponse.Data)
-				p.resetBanName(camps)
+				//camps := extractTeamStruct(streamResponse.Data)
+				p.resetBanName()
 				p.history.Clock = streamResponse.Data.StateTime
 			case "adjust":
 				p.handleAdjust(streamResponse.Data)
@@ -90,16 +89,16 @@ func filterBrokenResponse(data cjson.StreamResponse) bool {
 	return status
 }
 
-func (p *pipeline) setMapType(data int32) {
+func (p *pipeline) setMapType(mapType int32, patch string) {
 	if !p.history.MapType.isSet {
-		p.history.MapType.MapType = data
+		p.history.MapType.MapType = mapType
+		p.history.MapType.PatchNum = patch
 		p.history.MapType.isSet = true
-		// TODO: dispatch data
-		msgByte, err := json.Marshal(&p.history.MapType)
-		if err != nil {
+		if msgByte, err := protobuf.ComposeUpdateMapType(mapType, patch); err != nil {
 			log.Fatal().Err(err).Msg("error marshalling map type")
+		} else {
+			p.ws.DirectGroup("stream", msgByte)
 		}
-		p.ws.DirectGroup("stream", msgByte)
 	}
 }
 
@@ -182,7 +181,7 @@ func (p *pipeline) monitorBanList(camps CampArray) {
 }
 
 // resetBanName resets current ban name on pick phase, ensure ban turn increments on next phase
-func (p *pipeline) resetBanName(camps CampArray) {
+func (p *pipeline) resetBanName() {
 	if p.history.BanData.updateBanSide(0) {
 		if msgByte, err := protobuf.ComposeBanSnapshot(p.history.BanData.toSnapshot()); err != nil {
 			log.Fatal().Err(err).Msg("error composing ban snapshot")

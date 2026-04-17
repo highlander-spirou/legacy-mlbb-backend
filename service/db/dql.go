@@ -40,7 +40,7 @@ func (db *Db) GetAllLineups() (cjson.LineupListDTO, error) {
 
 func (db *Db) GetAllTeamInfos() ([]string, error) {
 
-	var data []string
+	data := make([]string, 0)
 
 	rows, err := db.db.Query(`SELECT alias FROM team_info`)
 	if err != nil {
@@ -55,6 +55,7 @@ func (db *Db) GetAllTeamInfos() ([]string, error) {
 		}
 		data = append(data, row)
 	}
+
 	return data, nil
 }
 
@@ -90,6 +91,16 @@ func (db *Db) GetPage() (int, error) {
 	return data, nil
 }
 
+func (db *Db) GetLastpickId() (string, error) {
+	var data string
+	row := db.db.QueryRow(`SELECT last_pick_id FROM states LIMIT 1`)
+	err := row.Scan(&data)
+	if err != nil {
+		return data, err
+	}
+	return data, nil
+}
+
 func (db *Db) GetBottomPanel() (int, error) {
 	var data int
 	row := db.db.QueryRow(`SELECT bottom_panel FROM states LIMIT 1`)
@@ -106,6 +117,16 @@ func (db *Db) GetSidePanel() (int, error) {
 	err := row.Scan(&data)
 	if err != nil {
 		return 0, err
+	}
+	return data, nil
+}
+
+func (db *Db) GetCombatDmg() (bool, error) {
+	var data bool
+	row := db.db.QueryRow(`SELECT combat_dmg FROM states LIMIT 1`)
+	err := row.Scan(&data)
+	if err != nil {
+		return false, err
 	}
 	return data, nil
 }
@@ -144,8 +165,6 @@ WHERE t1.id = ?
 }
 
 func (db *Db) QuerySeriesDetails() (*protobuf.SyncMessage_SeriesDetails, error) {
-	// TODO: fix this to return full data
-	// TODO: query current match from match history
 	var data = new(protobuf.SyncMessage_SeriesDetails)
 	var teamOneCoach sql.NullString
 	var teamTwoCoach sql.NullString
@@ -160,7 +179,7 @@ WITH team_map AS (SELECT team_1_name AS alias,
                   FROM current_series)
 
 SELECT cs.total,
-
+       cs.match_num,
        t1.wins,
        t2.wins,
 
@@ -180,7 +199,7 @@ FROM current_series cs
        LEFT JOIN team_info ti2 ON ti2.alias = cm2.alias
 `,
 	).Scan(
-		&data.Total, &data.TeamOneWins, &data.TeamTwoWins, &teamOneCoach, &teamTwoCoach,
+		&data.Total, &data.MatchNum, &data.TeamOneWins, &data.TeamTwoWins, &teamOneCoach, &teamTwoCoach,
 		&data.TeamOneFull, &data.TeamTwoFull,
 	); err != nil {
 		return nil, err

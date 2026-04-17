@@ -184,15 +184,17 @@ func createStateTable(db *sql.DB) error {
 		`
 CREATE TABLE IF NOT EXISTS states
 (
-    id             INTEGER PRIMARY KEY AUTOINCREMENT,
-    page           INTEGER,
-    bottom_panel   INTEGER,
-    side_panel     INTEGER,
-    matchup        INTEGER,
-    last_pick      INTEGER,
-    last_pick_swap INTEGER,
-    show_banpick   INTEGER,
-    best_ofs       TEXT
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  page           INTEGER,
+  bottom_panel   INTEGER,
+  side_panel     INTEGER,
+  matchup        INTEGER,
+  last_pick      INTEGER,
+  last_pick_swap INTEGER,
+  last_pick_id   TEXT,
+  show_banpick   INTEGER,
+  combat_dmg     INTEGER,
+  best_ofs       TEXT
 )
 `,
 	)

@@ -24,7 +24,7 @@ func main() {
 		syncer.SyncPage(), syncer.SyncBottomPanel(), syncer.SyncSidePanel(), syncer.SyncPause(pipelineManager),
 		syncer.SyncMatchupPanel(), syncer.SyncLastPick(), syncer.SyncPosition(), syncer.SyncShowBanpick(),
 		syncer.SyncBestOfData(pipelineManager), syncer.SyncBestOfSelection(), syncer.SyncPipelineStatus(pipelineManager),
-		syncer.SyncCurrentMatch(), syncer.SyncSeriesDetails(),
+		syncer.SyncCurrentMatch(), syncer.SyncSeriesDetails(), syncer.SyncCombatDmg(),
 	)
 	syncEngine.RegisterControl()
 	syncEngine.RegisterStream()
