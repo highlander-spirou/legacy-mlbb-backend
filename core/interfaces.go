@@ -1,10 +1,16 @@
 package core
 
 import (
+	"database/sql"
 	"net/http"
 
 	"mlbb_backend/core/dto/protobuf"
 )
+
+type Db interface {
+	WithTransaction(fn func(tx *sql.Tx) error) error
+	GetDb() *sql.DB
+}
 
 type Pipeline interface {
 	NewPipeline() error

@@ -6,17 +6,20 @@ import (
 
 	"mlbb_backend/core"
 	"mlbb_backend/core/dto/protobuf"
+	"mlbb_backend/platform/db"
 )
 
 type Manager struct {
 	pipeline *pipeline
 	ws       core.Websocket
+	db       *db.Tournament
 }
 
-func NewManager(wsManager core.Websocket) *Manager {
+func NewManager(wsManager core.Websocket, db *db.Tournament) *Manager {
 	m := &Manager{
 		pipeline: nil,
 		ws:       wsManager,
+		db:       db,
 	}
 
 	return m
@@ -24,7 +27,7 @@ func NewManager(wsManager core.Websocket) *Manager {
 
 func (m *Manager) NewPipeline() error {
 	if m.pipeline == nil {
-		if p, err := newPipeline(m.ws); err != nil {
+		if p, err := newPipeline(m.ws, m.db); err != nil {
 			return err
 		} else {
 			m.pipeline = p

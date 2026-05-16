@@ -14,7 +14,10 @@ import (
 )
 
 type Config struct {
-	DbPath                 string
+	//DbPath                 string
+	DbUser                 string
+	DbPassword             string
+	TournamentSchemaName   string
 	ImgPath                string
 	StaticPath             string
 	AllowedOrigins         []string
@@ -64,7 +67,10 @@ func loadConfig() *Config {
 	}
 
 	cfg := &Config{
-		DbPath:                 os.Getenv("DB_PATH"),
+
+		DbUser:                 os.Getenv("DB_USER"),
+		DbPassword:             os.Getenv("DB_PASS"),
+		TournamentSchemaName:   os.Getenv("TOURNAMENT_SCHEMA_NAME"),
 		StaticPath:             os.Getenv("STATIC_PATH"),
 		GameServerUrl:          os.Getenv("GAME_SERVER_URL"),
 		Port:                   os.Getenv("PORT"),
@@ -79,8 +85,8 @@ func loadConfig() *Config {
 		log.Fatal().Msg("API key not set")
 	}
 
-	if cfg.DbPath == "" {
-		log.Fatal().Msg("DB_PATH not set")
+	if cfg.DbUser == "" || cfg.DbPassword == "" || cfg.TournamentSchemaName == "" {
+		log.Fatal().Msg("Database parameters not set properly")
 	}
 
 	if err := core.FolderExist(cfg.StaticPath); err != nil {
@@ -96,9 +102,9 @@ func loadConfig() *Config {
 		log.Fatal().Msg("JUDGE_ID not set")
 	}
 
-	if err := core.FolderExist(cfg.DbPath); err != nil {
-		log.Fatal().Err(err).Msg("DB_PATH not exist")
-	}
+	//if err := core.FolderExist(cfg.DbPath); err != nil {
+	//	log.Fatal().Err(err).Msg("DB_PATH not exist")
+	//}
 
 	originsPath := os.Getenv("ORIGINS_PATH")
 

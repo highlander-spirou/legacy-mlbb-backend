@@ -5,6 +5,46 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+type BytesResult struct {
+	value []byte
+	err   error
+}
+
+// ErrorHandler is an optional callback.
+type ErrorHandler func(error)
+
+// Wrap converts a traditional ([]byte, error)
+// into a monadic wrapper.
+func Wrap(v []byte, err error) BytesResult {
+	return BytesResult{
+		value: v,
+		err:   err,
+	}
+}
+
+// HandleErr logs the error and optionally runs extra logic.
+func (r BytesResult) HandleErr(handler ...ErrorHandler) BytesResult {
+	if r.err != nil {
+		// Generic behavior everywhere
+		log.Error().Err(r.err).Msg("operation failed")
+
+		// Optional niche behavior
+		if len(handler) > 0 && handler[0] != nil {
+			handler[0](r.err)
+		}
+	}
+
+	return r
+}
+
+// Bytes unwraps the result.
+func (r BytesResult) Bytes() ([]byte, bool) {
+	if r.err != nil {
+		return nil, true
+	}
+	return r.value, false
+}
+
 func marshal(cat Message_Category, payload isMessage_Payload) ([]byte, error) {
 	return proto.Marshal(
 		&Message{
@@ -14,10 +54,10 @@ func marshal(cat Message_Category, payload isMessage_Payload) ([]byte, error) {
 	)
 }
 
-func syncFactory(t SyncMessage_Enum, p isSyncMessage_Payload) ([]byte, error) {
+func syncFactory(t SyncMessage_Enum) ([]byte, error) {
 	return marshal(
 		Message_SYNC, &Message_Sync{
-			Sync: &SyncMessage{Type: t, Payload: p},
+			Sync: &SyncMessage{Type: t},
 		},
 	)
 }
@@ -64,62 +104,87 @@ var numericPayloadConstructors = map[GameUpdateMessage_PlayerUpdate_UpdateEnum]p
 	},
 }
 
-func ComposePipelineStatusMsg(state SyncMessage_PipelineStatus_PipelineEnum) ([]byte, error) {
-	return syncFactory(
-		SyncMessage_PIPELINE_STATUS, &SyncMessage_PipelineStatus_{
-			PipelineStatus: &SyncMessage_PipelineStatus{State: state},
-		},
-	)
+func ComposeSyncMatchCreated() ([]byte, error) {
+	return syncFactory(SyncMessage_MATCH_CREATED)
 }
 
-func ComposeNetworkStatusMsg(interval float64) ([]byte, error) {
-	return syncFactory(
-		SyncMessage_NETWORK_STATUS, &SyncMessage_NetworkStatus_{
-			NetworkStatus: &SyncMessage_NetworkStatus{Interval: interval},
-		},
-	)
-}
-
-func ComposePauseGameMessage(state bool) ([]byte, error) {
-	return syncFactory(
-		SyncMessage_PAUSE_GAME, &SyncMessage_PauseGame_{
-			PauseGame: &SyncMessage_PauseGame{State: state},
-		},
-	)
-}
-
-func ComposeLineupMessage(lineups *SyncMessage_Lineups) ([]byte, error) {
-	return syncFactory(SyncMessage_LINEUPS, &SyncMessage_Lineups_{Lineups: lineups})
-}
-
-func ComposeMessageFromSeriesDetails(seriesDetails *SyncMessage_SeriesDetails) ([]byte, error) {
-	return syncFactory(SyncMessage_SERIES_DETAILS, &SyncMessage_SeriesDetails_{SeriesDetails: seriesDetails})
-}
-
-func ComposePositionMessage(names []string) ([]byte, error) {
-	return syncFactory(
-		SyncMessage_POSITIONS, &SyncMessage_Positions_{
-			Positions: &SyncMessage_Positions{Name: names},
-		},
-	)
-}
-
-func ComposeGameTimeMessage(gameTime int) ([]byte, error) {
-	return syncFactory(
-		SyncMessage_GAME_TIME, &SyncMessage_GameTime_{GameTime: &SyncMessage_GameTime{Time: int32(gameTime)}},
-	)
-}
-
-func ComposeWinSeriesMessage(one, two int) ([]byte, error) {
-	return syncFactory(
-		SyncMessage_WIN_SERIES, &SyncMessage_WinSeries_{
-			WinSeries: &SyncMessage_WinSeries{
-				One: int32(one),
-				Two: int32(two),
-			},
-		},
-	)
-}
+//func ComposeSeriesName(name string, total int) ([]byte, error) {
+//	return syncFactory(
+//		SyncMessage_SERIES_NAME, &SyncMessage_SeriesName_{
+//			SeriesName: &SyncMessage_SeriesName{
+//				Id:    name,
+//				Total: int32(total),
+//			},
+//		},
+//	)
+//}
+//
+//func ComposePipelineStatusMsg(state SyncMessage_PipelineStatus_PipelineEnum) ([]byte, error) {
+//	return syncFactory(
+//		SyncMessage_PIPELINE_STATUS, &SyncMessage_PipelineStatus_{
+//			PipelineStatus: &SyncMessage_PipelineStatus{State: state},
+//		},
+//	)
+//}
+//
+//func ComposeNetworkStatusMsg(interval float64, latencies float64) ([]byte, error) {
+//	return syncFactory(
+//		SyncMessage_NETWORK_STATUS, &SyncMessage_NetworkStatus_{
+//			NetworkStatus: &SyncMessage_NetworkStatus{Interval: interval, Latencies: latencies},
+//		},
+//	)
+//}
+//
+//func ComposePauseGameMessage(state bool) ([]byte, error) {
+//	return syncFactory(
+//		SyncMessage_PAUSE_GAME, &SyncMessage_PauseGame_{
+//			PauseGame: &SyncMessage_PauseGame{State: state},
+//		},
+//	)
+//}
+//
+//func ComposeLineupMessage(lineups *SyncMessage_Lineups) ([]byte, error) {
+//	return syncFactory(SyncMessage_LINEUPS, &SyncMessage_Lineups_{Lineups: lineups})
+//}
+//
+//func ComposeMessageFromSeriesDetails(seriesDetails *SyncMessage_SeriesDetails) ([]byte, error) {
+//	return syncFactory(SyncMessage_SERIES_DETAILS, &SyncMessage_SeriesDetails_{SeriesDetails: seriesDetails})
+//}
+//
+//func ComposePositionMessage(names []string) ([]byte, error) {
+//	return syncFactory(
+//		SyncMessage_POSITIONS, &SyncMessage_Positions_{
+//			Positions: &SyncMessage_Positions{Name: names},
+//		},
+//	)
+//}
+//
+//func ComposeGameTimeMessage(gameTime int) ([]byte, error) {
+//	return syncFactory(
+//		SyncMessage_GAME_TIME, &SyncMessage_GameTime_{GameTime: &SyncMessage_GameTime{Time: int32(gameTime)}},
+//	)
+//}
+//
+//func ComposeWinSeriesMessage(data []yada.CurrentSeriesScore) ([]byte, error) {
+//	dataList := make([]*SyncMessage_TeamScore, 0, 2)
+//
+//	for _, row := range data {
+//		dataList = append(
+//			dataList, &SyncMessage_TeamScore{
+//				TeamId: int32(row.TeamId),
+//				Score:  int32(row.Score),
+//			},
+//		)
+//	}
+//
+//	return syncFactory(
+//		SyncMessage_WIN_SERIES, &SyncMessage_WinSeries_{
+//			WinSeries: &SyncMessage_WinSeries{
+//				TeamScore: dataList,
+//			},
+//		},
+//	)
+//}
 
 func ComposeRuneChange(name string, runes map[string]int) ([]byte, error) {
 	pbValues := make(map[string]int64, len(runes))
@@ -242,12 +307,28 @@ func ComposeUpdateBestOfMessage(bestofs []*GameUpdateMessage_Bestof) ([]byte, er
 	)
 }
 
-func ComposeUpdateMapType(mapType int32, patch string) ([]byte, error) {
+func ComposeMapTypeMessage(mapType int32, patch string) ([]byte, error) {
 	return gameUpdateFactory(
 		GameUpdateMessage_MAP_TYPE, &GameUpdateMessage_MapType_{
-			MapType: &GameUpdateMessage_MapType{
-				Type:  mapType,
-				Patch: patch,
+			MapType: &GameUpdateMessage_MapType{Type: mapType, Patch: patch},
+		},
+	)
+}
+
+func ComposePickSnapshot(picks [2][]int64, side, length int32) ([]byte, error) {
+	intArray := make([]*GameUpdateMessage_IntArray, len(picks))
+	for i, v := range picks {
+		intArray[i] = &GameUpdateMessage_IntArray{
+			Values: v,
+		}
+	}
+
+	return gameUpdateFactory(
+		GameUpdateMessage_PICK_SNAPSHOT, &GameUpdateMessage_PickSnapshot_{
+			PickSnapshot: &GameUpdateMessage_PickSnapshot{
+				Side:       side,
+				PickLength: length,
+				Picks:      intArray,
 			},
 		},
 	)

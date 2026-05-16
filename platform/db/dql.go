@@ -1,17 +1,114 @@
 package db
 
 import (
-	"database/sql"
-	"encoding/json"
-
-	"github.com/mailru/easyjson"
 	"github.com/rs/zerolog/log"
 
 	"mlbb_backend/core/dto/cjson"
-	"mlbb_backend/core/dto/protobuf"
 )
 
-func (db *Db) GetAllLineups() (cjson.LineupListDTO, error) {
+func (t *Tournament) GetSeriesName() (string, int, error) {
+	var id string
+	var total int
+	row := t.db.QueryRow(`SELECT id, total FROM current_series LIMIT 1`)
+	if err := row.Scan(&id, &total); err != nil {
+		log.Error().Err(err).Msg("Failed to get series name")
+		return id, total, err
+	}
+
+	return id, total, nil
+}
+
+func (t *Tournament) GetAllTeamFullDetails() (cjson.AllTeamInfoDTO, error) {
+	result := make(cjson.AllTeamInfoDTO, 0)
+	rows, err := t.db.Query(
+		`
+SELECT team_id, alias, full_name, coach, country FROM catalog.team_info
+JOIN catalog.season s on team_info.season_id = s.id
+WHERE s.active IS TRUE
+`,
+	)
+	if err != nil {
+		return result, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var row cjson.FullTeamInfoDTO
+		if err := rows.Scan(&row.Id, &row.Alias, &row.FullName, &row.Coach, &row.Country); err != nil {
+			log.Error().Err(err).Msg("Failed to scan row")
+			return result, err
+		}
+		result = append(result, row)
+	}
+
+	return result, nil
+}
+
+func (t *Tournament) GetPlayersByTeam(teamId int) (cjson.PlayerIgnList, error) {
+	result := make(cjson.PlayerIgnList, 0)
+
+	rows, err := t.db.Query(
+		`
+SELECT pi.player_id, pi.ign
+FROM catalog.player_ign pi
+       JOIN catalog.team_ids ti on pi.team_id = ti.id
+       JOIN catalog.season s on pi.season_id = s.id
+WHERE ti.id = ?
+  AND s.active = 1
+`, teamId,
+	)
+
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to get players")
+		return result, err
+	}
+
+	defer rows.Close()
+	for rows.Next() {
+		var row cjson.PlayerIgn
+		if err := rows.Scan(&row.Id, &row.Ign); err != nil {
+			log.Error().Err(err).Msg("Failed to scan row")
+			return result, err
+		}
+		result = append(result, row)
+	}
+
+	return result, nil
+}
+
+func (t *Tournament) GetCurrentMatchParticipants() ([2]cjson.Lineup, error) {
+	result := [2]cjson.Lineup{}
+
+	rows, err := t.db.Query(`SELECT id, exp, jgl, mid, gold, roam FROM current_match`)
+
+	if err != nil {
+		return result, err
+	}
+
+	defer rows.Close()
+	for rows.Next() {
+		var id int
+		var row cjson.Lineup
+		if err := rows.Scan(&id, &row.Exp, &row.Jgl, &row.Mid, &row.Gold, &row.Roam); err != nil {
+			log.Error().Err(err).Msg("Failed to scan lineup row")
+			return result, err
+		}
+
+		result[id-1] = row
+	}
+
+	return result, nil
+}
+
+// TODO: implement this
+func (t *Tournament) GetCurrentMatchDetails() (cjson.CurrentMatchDetailsDTO, error) {
+	panic("implement me")
+}
+
+//func (t *Tournament) GetAllCurrentDetails() (cjson.AllTeamInfoDTO, error) {
+//
+//}
+
+/*func (db *Db) GetAllLineups() (cjson.LineupListDTO, error) {
 	var data cjson.LineupListDTO
 	rows, err := db.db.Query(`SELECT id, team, lineup FROM lineups ORDER BY id`)
 
@@ -315,3 +412,4 @@ func (db *Db) GetBestOfSelection() ([]int32, error) {
 
 	return result, nil
 }
+*/

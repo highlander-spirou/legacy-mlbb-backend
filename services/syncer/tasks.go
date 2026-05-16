@@ -1,12 +1,21 @@
 package syncer
 
 import (
-	"mlbb_backend/core"
 	"mlbb_backend/core/dto/protobuf"
-	"mlbb_backend/service/db"
+	"mlbb_backend/platform/db"
 )
 
-func SyncPage() SyncTask {
+func SyncSeriesName(db *db.Tournament) SyncTask {
+	return func() ([]byte, error) {
+		seriesId, total, err := db.GetSeriesName()
+		if err != nil {
+			return nil, err
+		}
+		return protobuf.ComposeSeriesName(seriesId, total)
+	}
+}
+
+/*func SyncPage() SyncTask {
 	return func() ([]byte, error) {
 		page, err := db.GetDb().GetPage()
 		if err != nil {
@@ -137,4 +146,4 @@ func SyncBestOfSelection() SyncTask {
 		}
 		return protobuf.ComposeSelectBestOfMessage(data)
 	}
-}
+}*/

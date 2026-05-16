@@ -21,7 +21,9 @@ func (p *pipeline) fetcher() {
 		} else {
 			p.intervalControl.shortEwma.reset(0)
 			p.intervalControl.currentInterval = 0
-			msgByte, err := protobuf.ComposeNetworkStatusMsg(p.intervalControl.currentInterval)
+			msgByte, err := protobuf.ComposeNetworkStatusMsg(
+				p.intervalControl.currentInterval, p.intervalControl.shortEwma.value,
+			)
 			if err != nil {
 				log.Error().Err(err).Msg("failed to compose network status message")
 			}
@@ -43,9 +45,9 @@ func (p *pipeline) fetcher() {
 				if errors.Is(err, context.Canceled) {
 					log.Debug().Msg("fetcher goroutine is closing due to context canceled")
 					return
-				} else {
-					log.Error().Err(err).Msg("error fetching data")
 				}
+
+				log.Error().Err(err).Msg("error fetching data")
 				p.tracker.addError()
 			}
 			select {
@@ -59,7 +61,9 @@ func (p *pipeline) fetcher() {
 			latencyMs := float64(latency.Milliseconds())
 			if p.intervalControl.tryUpdateInterval(latencyMs) {
 				ticker.Reset(time.Duration(p.intervalControl.currentInterval) * time.Millisecond)
-				msgByte, err := protobuf.ComposeNetworkStatusMsg(p.intervalControl.currentInterval)
+				msgByte, err := protobuf.ComposeNetworkStatusMsg(
+					p.intervalControl.currentInterval, p.intervalControl.shortEwma.value,
+				)
 				if err != nil {
 					log.Error().Err(err).Msg("failed to compose network status message")
 				}

@@ -5,36 +5,42 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"mlbb_backend/api"
 	"mlbb_backend/core/config"
-	"mlbb_backend/service/api"
-	"mlbb_backend/service/db"
-	"mlbb_backend/service/pipeline"
-	"mlbb_backend/service/syncer"
-	"mlbb_backend/service/ws"
+	"mlbb_backend/platform/db"
+	"mlbb_backend/platform/ws"
+	current_match "mlbb_backend/services/current-match"
+	"mlbb_backend/services/pipeline"
+	"mlbb_backend/services/syncer"
 )
 
 func main() {
-	db.GetDb()
-	cfg := config.GetConfig()
+	tournamentDb := db.NewTournament()
+
 	wsManager := ws.NewManager()
-	pipelineManager := pipeline.NewManager(wsManager)
+	pipelineManager := pipeline.NewManager(wsManager, tournamentDb)
 
 	syncEngine := syncer.NewEngine(wsManager)
-	syncEngine.RegisterCommon(
-		syncer.SyncPage(), syncer.SyncBottomPanel(), syncer.SyncSidePanel(), syncer.SyncPause(pipelineManager),
-		syncer.SyncMatchupPanel(), syncer.SyncLastPick(), syncer.SyncPosition(), syncer.SyncShowBanpick(),
-		syncer.SyncBestOfData(pipelineManager), syncer.SyncBestOfSelection(), syncer.SyncPipelineStatus(pipelineManager),
-		syncer.SyncCurrentMatch(), syncer.SyncSeriesDetails(), syncer.SyncCombatDmg(),
-	)
-	syncEngine.RegisterControl()
-	syncEngine.RegisterStream()
 
+	syncEngine.RegisterCommon(syncer.SyncSeriesName(tournamentDb))
+
+	//syncEngine.RegisterCommon(
+	//	syncer.SyncPage(), syncer.SyncBottomPanel(), syncer.SyncSidePanel(), syncer.SyncPause(pipelineManager),
+	//	syncer.SyncMatchupPanel(), syncer.SyncLastPick(), syncer.SyncPosition(), syncer.SyncShowBanpick(),
+	//	syncer.SyncBestOfData(pipelineManager), syncer.SyncBestOfSelection(), syncer.SyncPipelineStatus(pipelineManager),
+	//	syncer.SyncCurrentMatch(), syncer.SyncSeriesDetails(), syncer.SyncCombatDmg(),
+	//)
+	//syncEngine.RegisterControl()
+	//syncEngine.RegisterStream()
+	//
 	wsManager.InjectSyncer(syncEngine)
 
-	server := api.NewHttpServer(wsManager, pipelineManager)
+	currentMatchSrv := current_match.NewService(tournamentDb, wsManager)
 
-	log.Info().Msg("Starting server at http://localhost:" + cfg.Port)
-	if err := http.ListenAndServe(":"+cfg.Port, server); err != nil {
+	server := api.NewHttpServer(wsManager, pipelineManager, tournamentDb, currentMatchSrv)
+
+	log.Info().Msg("Starting server at http://localhost:" + config.GetConfig().Port)
+	if err := http.ListenAndServe(":"+config.GetConfig().Port, server); err != nil {
 		log.Fatal().Err(err).Msg("Server failed")
 	}
 }

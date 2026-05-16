@@ -13,6 +13,8 @@ import (
 
 	"mlbb_backend/core"
 	"mlbb_backend/core/config"
+	"mlbb_backend/platform/db"
+	current_match "mlbb_backend/services/current-match"
 )
 
 const (
@@ -41,10 +43,13 @@ func serveWs(ws core.Websocket) http.HandlerFunc {
 type deps struct {
 	pipeline core.Pipeline
 	ws       core.Websocket
+	db       *db.Tournament
 }
 
-func NewHttpServer(ws core.Websocket, pipline core.Pipeline) http.Handler {
-	d := &deps{pipeline: pipline, ws: ws}
+func NewHttpServer(
+	ws core.Websocket, pipline core.Pipeline, db *db.Tournament, currentMatchSrv *current_match.Service,
+) http.Handler {
+	d := &deps{pipeline: pipline, ws: ws, db: db}
 
 	mux := http.NewServeMux()
 
@@ -59,8 +64,10 @@ func NewHttpServer(ws core.Websocket, pipline core.Pipeline) http.Handler {
 
 	mux.Handle("/api/img/", http.StripPrefix("/api/img", loadImageRouters()))
 	mux.Handle("/api/control/", http.StripPrefix("/api/control", loadControlRouter(d)))
+	mux.Handle("/api/data/", http.StripPrefix("/api/data", loadDataRouter(d)))
 	mux.Handle("/api/sync/", http.StripPrefix("/api/sync", loadSyncRouter(d)))
 	mux.Handle("/api/test/", http.StripPrefix("/api/test", loadTestRouter(d)))
+	mux.Handle("/api/current-match/", http.StripPrefix("/api/current-match", loadCurrentMatchRouter(currentMatchSrv)))
 
 	mux.HandleFunc("/ws", serveWs(ws))
 

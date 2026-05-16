@@ -9,10 +9,12 @@ import (
 
 	"mlbb_backend/core"
 	"mlbb_backend/core/dto/protobuf"
+	"mlbb_backend/platform/db"
 )
 
 type pipeline struct {
 	ws    core.Websocket
+	db    *db.Tournament
 	state atomic.Int32
 
 	tracker         *errorRateTracker
@@ -31,7 +33,7 @@ type pipeline struct {
 	battleid string
 }
 
-func newPipeline(ws core.Websocket) (*pipeline, error) {
+func newPipeline(ws core.Websocket, db *db.Tournament) (*pipeline, error) {
 	historyData, err := newHistory()
 	if err != nil {
 		return nil, err
@@ -42,6 +44,7 @@ func newPipeline(ws core.Websocket) (*pipeline, error) {
 
 	p := &pipeline{
 		ws:              ws,
+		db:              db,
 		state:           atomic.Int32{},
 		tracker:         newErrorRateTracker(toleranceCh),
 		history:         historyData,
@@ -83,7 +86,7 @@ func (p *pipeline) start(battleid string) error {
 	go p.fetcher()
 	go p.processData()
 	go p.tracker.start(p.pipelineCtx)
-	p.recorder = NewRecorder(battleid)
+	p.recorder = NewRecorder()
 	p.changeState(protobuf.SyncMessage_PipelineStatus_RUNNING)
 
 	return nil
@@ -124,4 +127,12 @@ func (p *pipeline) cleanUp() {
 	p.changeState(protobuf.SyncMessage_PipelineStatus_DONE)
 }
 
-// TODO: monitor the toleranceCh to stops the fetcher on error accumulates
+func (p *pipeline) monitorTolerance() {
+	select {
+	case <-p.toleranceCh:
+		log.Info().Msg("tolerance channel full")
+		if p.fetcherCancel != nil {
+			p.fetcherCancel()
+		}
+	}
+}

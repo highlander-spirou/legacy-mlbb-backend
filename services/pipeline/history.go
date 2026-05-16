@@ -7,7 +7,6 @@ import (
 	"mlbb_backend/core"
 	"mlbb_backend/core/dto/cjson"
 	"mlbb_backend/core/dto/protobuf"
-	"mlbb_backend/service/db"
 	"mlbb_backend/static"
 )
 
@@ -18,18 +17,17 @@ const (
 type BestOfEnum = protobuf.GameUpdateMessage_Bestof_Enum
 
 type History struct {
-	Phase       string                    `json:"phase"`
-	PicksByName map[string]int64          `json:"picks_by_name"`
-	Runes       map[string]map[string]int `json:"runes"`
-	TeamData    [2]*camp                  `json:"team_data"`
-	Players     map[string]*playerData    `json:"players"`
-	BanData     *banData                  `json:"ban_data"`
-	PickData    *pickData                 `json:"pick_data"`
-	PostGame    *postGame                 `json:"post_game"`
-	Clock       int                       `json:"clock"`
-	IsPause     bool                      `json:"is_pause"`
-	MapType     MapType                   `json:"map_type"`
-
+	Phase              string                    `json:"phase"`
+	PicksByName        map[string]int64          `json:"picks_by_name"`
+	Runes              map[string]map[string]int `json:"runes"`
+	TeamData           [2]*camp                  `json:"team_data"`
+	Players            map[string]*playerData    `json:"players"`
+	BanData            *banData                  `json:"ban_data"`
+	PickData           *pickData                 `json:"pick_data"`
+	PostGame           *postGame                 `json:"post_game"`
+	Clock              int                       `json:"clock"`
+	IsPause            bool                      `json:"is_pause"`
+	MapType            MapType                   `json:"map_type"`
 	bestOf             map[BestOfEnum]bestOfValue
 	isRuneSet          map[string]struct{}
 	tortoiseTimer      int
@@ -40,9 +38,9 @@ type History struct {
 }
 
 type MapType struct {
-	MapType  int32  `json:"map_type"`
-	PatchNum string `json:"patch_num"`
-	isSet    bool
+	MapType int32  `json:"map_type"`
+	Patch   string `json:"patch"`
+	isSet   bool
 }
 
 type banData struct {
@@ -52,8 +50,9 @@ type banData struct {
 }
 
 type pickData struct {
-	TempPicks    [2][]int64 `json:"tempPicks"`
-	CurrentNames []string   `json:"currentNames"`
+	TempPicks         [2][]int64 `json:"tempPicks"`
+	CurrentPickSide   int        `json:"currentPickSide"`
+	CurrentPickLength int        `json:"currentPickLength"`
 }
 
 type postGame struct {
@@ -67,10 +66,10 @@ type bestOfValue struct {
 }
 
 func newHistory() (*History, error) {
-	namesOrderedByRow, err := db.GetDb().GetOrderedLineups()
-	if err != nil {
-		return nil, err
-	}
+	//namesOrderedByRow, err := db.GetDb().GetOrderedLineups()
+	//if err != nil {
+	//	return nil, err
+	//}
 
 	return &History{
 		PicksByName: make(map[string]int64),
@@ -80,13 +79,13 @@ func newHistory() (*History, error) {
 			new(camp),
 			new(camp),
 		},
-		Players:           make(map[string]*playerData),
-		IsPause:           true,
-		BanData:           new(banData),
-		PickData:          new(pickData),
-		PostGame:          new(postGame),
-		namesOrderedByRow: namesOrderedByRow,
-		bestOf:            newBestof(),
+		Players:  make(map[string]*playerData),
+		IsPause:  true,
+		BanData:  new(banData),
+		PickData: new(pickData),
+		PostGame: new(postGame),
+		//namesOrderedByRow: namesOrderedByRow,
+		bestOf: newBestof(),
 	}, nil
 }
 
@@ -354,68 +353,77 @@ func (b *banData) toSnapshot() *protobuf.GameUpdateMessage_BanSnapshot {
 	}
 }
 
+func (p *pickData) updatePickLength(side int, newLen int) bool {
+	if side == 0 && p.CurrentPickLength != 0 {
+		p.CurrentPickLength = 0
+		return true
+	}
+
+	if p.CurrentPickSide != side || p.CurrentPickLength != newLen {
+		p.CurrentPickSide = side
+		p.CurrentPickLength = newLen
+		return true
+	}
+
+	return false
+}
+
 // TODO: sync the ban turn based on the number of bans each team has
-//func (h *History) detectStartBan(banning string) bool {
-//	if banning != h.BanData.currentBanName || h.BanData.pickTurnRef != h.PickData.Turn {
-//		h.BanData.Turn++
-//		h.BanData.currentBanName = banning
-//		h.BanData.pickTurnRef = h.PickData.Turn
-//		return true
-//	}
-//	return false
-//}
 //
-//func (p *pickData) setTurn(incoming int) bool {
-//	if incoming != p.Turn {
-//		p.Turn = incoming
-//		return true
-//	}
-//	return false
-//}
-//
-//func (b *banData) setBanList(blue, red []int64) (int, []int64) {
-//	isChanged := 0
-//	var campChanged []int64
-//
-//	if !slices.Equal(b.Bans[0], blue) {
-//		isChanged = 1
-//		b.Bans[0] = blue
-//		campChanged = b.Bans[0]
+//	func (h *History) detectStartBan(banning string) bool {
+//		if banning != h.BanData.currentBanName || h.BanData.pickTurnRef != h.PickData.Turn {
+//			h.BanData.Turn++
+//			h.BanData.currentBanName = banning
+//			h.BanData.pickTurnRef = h.PickData.Turn
+//			return true
+//		}
+//		return false
 //	}
 //
-//	if !slices.Equal(b.Bans[1], red) {
-//		isChanged = 2
-//		b.Bans[1] = red
-//		campChanged = b.Bans[1]
+//	func (p *pickData) setTurn(incoming int) bool {
+//		if incoming != p.Turn {
+//			p.Turn = incoming
+//			return true
+//		}
+//		return false
 //	}
 //
-//	return isChanged, campChanged
-//}
+//	func (b *banData) setBanList(blue, red []int64) (int, []int64) {
+//		isChanged := 0
+//		var campChanged []int64
 //
-//func (p *pickData) setTempPicks(blue, red []int64) (bool, int, []int64) {
-//	var campChanged int
-//	var isChange = false
-//	var changes []int64
+//		if !slices.Equal(b.Bans[0], blue) {
+//			isChanged = 1
+//			b.Bans[0] = blue
+//			campChanged = b.Bans[0]
+//		}
 //
-//	blueDiffs := core.Diff(p.TempPicks[0], blue)
-//	redDiffs := core.Diff(p.TempPicks[1], red)
+//		if !slices.Equal(b.Bans[1], red) {
+//			isChanged = 2
+//			b.Bans[1] = red
+//			campChanged = b.Bans[1]
+//		}
 //
-//	if len(blueDiffs) != 0 {
-//		p.TempPicks[0] = slices.Concat(p.TempPicks[0], blueDiffs)
-//		isChange = true
-//		campChanged = 1
-//		changes = blueDiffs
+//		return isChanged, campChanged
 //	}
-//
-//	if len(redDiffs) != 0 {
-//		p.TempPicks[1] = slices.Concat(p.TempPicks[1], redDiffs)
-//		isChange = true
-//		campChanged = 2
-//		changes = redDiffs
-//	}
-//
-//	return isChange, campChanged, changes
-//}
+func (p *pickData) setTempPicks(blue, red []int64) bool {
+	var isChange = false
+
+	blueDiffs := core.Diff(p.TempPicks[0], blue)
+	redDiffs := core.Diff(p.TempPicks[1], red)
+
+	if len(blueDiffs) != 0 {
+		p.TempPicks[0] = slices.Concat(p.TempPicks[0], blueDiffs)
+		isChange = true
+	}
+
+	if len(redDiffs) != 0 {
+		p.TempPicks[1] = slices.Concat(p.TempPicks[1], redDiffs)
+		isChange = true
+	}
+
+	return isChange
+}
 
 func (h *History) updateTortoiseTimer(incoming int) bool {
 	if incoming < h.tortoiseTimer {
@@ -470,17 +478,17 @@ func (h *History) checkAdjustTimestamp() bool {
 	return false
 }
 
-func (h *History) updateSwaps(data cjson.Camp, side int) (bool, [][2]int) {
-	incoming := picksOrderByNames(data.Players, h.namesOrderedByRow[side])
-
-	swaps := changedPositions(h.PickData.TempPicks[side], incoming)
-	if len(swaps) > 0 {
-		h.PickData.TempPicks[side] = incoming
-		return true, swaps
-	}
-
-	return false, nil
-}
+//func (h *History) updateSwaps(data cjson.Camp, side int) (bool, [][2]int) {
+//	incoming := picksOrderByNames(data.Players, h.namesOrderedByRow[side])
+//
+//	swaps := changedPositions(h.PickData.TempPicks[side], incoming)
+//	if len(swaps) > 0 {
+//		h.PickData.TempPicks[side] = incoming
+//		return true, swaps
+//	}
+//
+//	return false, nil
+//}
 
 func changedPositions[T comparable](oldSlice, newSlice []T) [][2]int {
 	newIndex := make(map[T]int, len(newSlice))

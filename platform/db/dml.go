@@ -2,14 +2,12 @@ package db
 
 import (
 	"database/sql"
-	"encoding/json"
+	"embed"
 	"errors"
 
 	"github.com/rs/zerolog/log"
-	"modernc.org/sqlite"
 
-	"mlbb_backend/core"
-	"mlbb_backend/core/dto/cjson"
+	"mlbb_backend/core/dto/yada"
 )
 
 var (
@@ -17,8 +15,11 @@ var (
 	ErrCreateStmt = errors.New("error creating statement")
 )
 
-func (db *Db) WithTransaction(fn func(tx *sql.Tx) error) (err error) {
-	tx, err := db.db.Begin()
+//go:embed dml/*.sql
+var dml embed.FS
+
+func WithTransaction(db *sql.DB, fn func(tx *sql.Tx) error) (err error) {
+	tx, err := db.Begin()
 	if err != nil {
 		return errors.Join(ErrCreateTx, err)
 	}
@@ -51,7 +52,190 @@ func (db *Db) WithTransaction(fn func(tx *sql.Tx) error) (err error) {
 	return fn(tx)
 }
 
-func (db *Db) CreateSeries(seriesName string, teamAlias [2]string, matches int) error {
+func (t *Tournament) CreateSeries(seriesId string, total int) error {
+	return WithTransaction(
+		t.db,
+		func(tx *sql.Tx) error {
+			if _, err := tx.Exec(
+				`
+INSERT INTO current_series (id, total) VALUES (?, ?)
+`, seriesId, total,
+			); err != nil {
+				log.Error().Err(err)
+				return err
+			}
+			return nil
+		},
+	)
+}
+
+func (t *Tournament) DeleteSeries() error {
+	return WithTransaction(
+		t.db, func(tx *sql.Tx) error {
+			if _, err := tx.Exec(
+				`
+DELETE FROM current_series WHERE id IS NOT NULL
+`,
+			); err != nil {
+				log.Error().Err(err).Msg("error deleting series")
+				return errors.New("error deleting series")
+			}
+
+			return nil
+		},
+	)
+}
+
+/*func (t *Tournament) CreateMatch(gameOrder, leftId, rightId int, lineups [2]cjson.Lineup) error {
+	return WithTransaction(
+		t.db,
+		func(tx *sql.Tx) error {
+			if _, err := tx.Exec(
+				`
+INSERT INTO match_history (bo_id, game_order, left_id, right_id)
+SELECT id, ?, ?, ?
+FROM current_series
+ORDER BY id
+LIMIT 1
+`, gameOrder, leftId, rightId,
+			); err != nil {
+				log.Error().Err(err).Msg("error adding new match_history")
+				return err
+			}
+
+			for i, lineup := range lineups {
+				if _, err := tx.Exec(
+					`
+INSERT INTO current_match (id, exp, jgl, mid, roam, gold)
+VALUES (?, ?, ?, ?, ?, ?)
+`, i+1, lineup.Exp, lineup.Jgl, lineup.Mid, lineup.Roam, lineup.Gold,
+				); err != nil {
+					log.Error().Err(err).Msg("error adding new current_match")
+					return err
+				}
+			}
+
+			return nil
+		},
+	)
+}*/
+
+func (t *Tournament) UpdateMatchHistoryDetails(winId int, battleid string, gametime int) (
+	[]yada.CurrentSeriesScore, error,
+) {
+	result := make([]yada.CurrentSeriesScore, 0, 2)
+
+	err := WithTransaction(
+		t.db, func(tx *sql.Tx) error {
+
+			rows, err := tx.Query("CALL update_and_get_wins(?, ?, ?)", winId, battleid, gametime)
+
+			if err != nil {
+				log.Error().Err(err).Msg("error updating match_history details")
+				return err
+			}
+
+			defer rows.Close()
+			for rows.Next() {
+				var row yada.CurrentSeriesScore
+
+				if err = rows.Scan(&row.TeamId, &row.Score); err != nil {
+					return err
+				}
+				result = append(result, row)
+			}
+
+			return nil
+		},
+	)
+
+	return result, err
+}
+
+func (t *Tournament) UpdateBanNumber(bans []int) error {
+	return WithTransaction(
+		t.db, func(tx *sql.Tx) error {
+			query, err := dml.ReadFile("dml/update-ban.sql")
+			if err != nil {
+				log.Error().Err(err).Msg("error reading dml/update-ban.sql")
+				return err
+			}
+			stmt, err := tx.Prepare(string(query))
+
+			for _, ban := range bans {
+				if _, err := stmt.Exec(ban); err != nil {
+					log.Error().Err(err).Int("id", ban).Msg("error updating ban")
+					return err
+				}
+			}
+
+			return nil
+		},
+	)
+}
+
+func (t *Tournament) UpdatePickNumber(picks []int) error {
+	return WithTransaction(
+		t.db, func(tx *sql.Tx) error {
+			query, err := dml.ReadFile("dml/update-pick.sql")
+			if err != nil {
+				log.Error().Err(err).Msg("error reading dml/update-pick.sql")
+				return err
+			}
+			stmt, err := tx.Prepare(string(query))
+
+			for _, pick := range picks {
+				if _, err := stmt.Exec(pick); err != nil {
+					log.Error().Err(err).Int("id", pick).Msg("error updating pick")
+					return err
+				}
+			}
+
+			return nil
+		},
+	)
+}
+
+func (t *Tournament) UpdateWinNumber(wins []int) error {
+	return WithTransaction(
+		t.db, func(tx *sql.Tx) error {
+			query, err := dml.ReadFile("dml/update-win.sql")
+			if err != nil {
+				log.Error().Err(err).Msg("error reading dml/update-win.sql")
+				return err
+			}
+			stmt, err := tx.Prepare(string(query))
+
+			for _, win := range wins {
+				if _, err := stmt.Exec(win); err != nil {
+					log.Error().Err(err).Int("id", win).Msg("error updating win")
+					return err
+				}
+			}
+
+			return nil
+		},
+	)
+}
+
+func (t *Tournament) QueueBattleId(battleid string) error {
+	return WithTransaction(
+		t.db, func(tx *sql.Tx) error {
+			if _, err := tx.Exec(
+				`
+INSERT INTO datalake.queues(battleid) VALUES (?)
+`, battleid,
+			); err != nil {
+				log.Error().Err(err).Str("battleid", battleid).Msg("error queue new match for analytics")
+				return err
+			}
+
+			return nil
+		},
+	)
+}
+
+/*func (db *Db) CreateSeries(seriesName string, teamAlias [2]string, matches int) error {
 	return db.WithTransaction(
 		func(tx *sql.Tx) error {
 			if _, err := tx.Exec(
@@ -296,9 +480,9 @@ func (db *Db) UpdateWinLoseCurrentSeries(winAlias string) error {
 		func(tx *sql.Tx) error {
 			if _, err := tx.Exec(
 				`
-UPDATE current_series 
+UPDATE current_series
 SET
-		team_1_wins = CASE 
+		team_1_wins = CASE
 			WHEN ? = team_1_name THEN team_1_wins + 1
 			ELSE team_1_wins
 		END,
@@ -622,3 +806,4 @@ ON CONFLICT (id) DO UPDATE SET combat_dmg = excluded.combat_dmg
 		},
 	)
 }
+*/
